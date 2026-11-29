@@ -353,17 +353,52 @@ function Farm.FarmRows()
 end
 
 -- map pin for a farm's route: each click moves the pin to the next point (TomTom gets all of them)
+-- The game data holds several maps with the same zone name (e.g. newer "Silithus" maps with a
+-- different layout), so a zone is looked up inside the world the player is actually in: climb
+-- from the player's map to the top, then search that map tree, like the world map does.
 local mapCache = {}
+local ZONE = Enum.UIMapType and Enum.UIMapType.Zone or 3
+local function worldRoot()
+  local id = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local info = id and C_Map.GetMapInfo(id)
+  while info and info.parentMapID and info.parentMapID ~= 0 do
+    local parent = C_Map.GetMapInfo(info.parentMapID)
+    if not parent then break end
+    info = parent
+  end
+  return info and info.mapID
+end
+local function pinnable(id)
+  if not C_Map.CanSetUserWaypointOnMap then return true end
+  local ok, yes = pcall(C_Map.CanSetUserWaypointOnMap, id)
+  return not ok or yes
+end
 local function mapIDFor(zone)
   if mapCache[zone] ~= nil then return mapCache[zone] or nil end
   local here = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
   local info = here and C_Map.GetMapInfo(here)
   if info and info.name == zone then mapCache[zone] = here; return here end
-  for id = 1, 2500 do
-    local i = C_Map.GetMapInfo(id)
-    if i and i.name == zone and (not Enum.UIMapType or i.mapType == Enum.UIMapType.Zone) then mapCache[zone] = id; return id end
+  -- 1. the zone inside the player's own world
+  local root = worldRoot()
+  if root and C_Map.GetMapChildrenInfo then
+    local ok, kids = pcall(C_Map.GetMapChildrenInfo, root, ZONE, true)
+    for _, k in ipairs(ok and kids or {}) do
+      if k.name == zone and pinnable(k.mapID) then
+        mapCache[zone] = k.mapID
+        FF.Log(string.format("map: %s = %d (from world %d)", zone, k.mapID, root))
+        return k.mapID
+      end
+    end
   end
-  mapCache[zone] = false
+  -- 2. fallback: the newest map with that name that takes a pin
+  local best
+  for id = 1, 3000 do
+    local i = C_Map.GetMapInfo(id)
+    if i and i.name == zone and i.mapType == ZONE and pinnable(id) then best = id end
+  end
+  if best then FF.Log(string.format("map: %s = %d (fallback search)", zone, best)) end
+  mapCache[zone] = best or false
+  return best
 end
 -- the best place to pin for a farm: your saved spot, where you've killed its mobs, its route, or the zone
 function Farm.Spot(f)
@@ -381,9 +416,7 @@ function Farm.Spot(f)
     x, y, n = x + S.pos.x, y + S.pos.y, n + S.pos.n
   end
   if n > 0 then return m, x / n, y / n, "where you've farmed it (" .. n .. " kills)" end
-  if f.route then return nil end
-  local zm = mapIDFor(f.zone)
-  if zm then return zm, 0.5, 0.5, "the zone only: farm here once or press Save spot for an exact pin" end
+  return nil   -- no exact spot yet (a farm with a route uses its route points)
 end
 
 -- Save spot: remember where you're standing as this farm's pin
@@ -415,7 +448,14 @@ function Farm.PinNext(f)
     end
     return
   end
-  if not f.route then FF.Kit.status("No map position for " .. f.name .. ". Stand at the spot and press Save spot."); return end
+  if not f.route then
+    -- no exact spot yet: show the zone on the world map instead of a made-up pin
+    local zm = f.zone and mapIDFor(f.zone)
+    if zm and OpenWorldMap then pcall(OpenWorldMap, zm) end
+    FF.Kit.status("No exact spot for " .. f.name .. " yet" .. (zm and " (showing " .. f.zone .. " on the map)" or "")
+      .. ". Farm there once and Gold Guide learns the spot, or stand there and press Save spot.")
+    return
+  end
   local m = mapIDFor(f.zone)
   if not m then FF.Kit.status("Couldn't find " .. f.zone .. " on the map."); return end
   if TomTom and TomTom.AddWaypoint and not f.tomtom then
