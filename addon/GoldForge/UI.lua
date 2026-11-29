@@ -725,7 +725,14 @@ local function buildSniperPage(parent, mode)
       prog.name:SetText(FF.QualityColor(p.current.info.quality) .. p.current.info.name .. "|r")
     else
       prog.icon:Hide()
-      prog.name:SetText(p.state == "Browsing" and ("Browsing " .. (p.group or "") .. "…") or (p.note or ""))
+      local browsing = "Browsing " .. (p.group or "")
+      if p.browseTotal and p.browseTotal > 1 then
+        browsing = browsing .. string.format(": %d of %d categories, %s items", p.browsed or 0, p.browseTotal,
+          BreakUpLargeNumbers and BreakUpLargeNumbers(p.items or 0) or tostring(p.items or 0))
+      else
+        browsing = browsing .. "…"
+      end
+      prog.name:SetText(p.state == "Browsing" and browsing or (p.note or ""))
     end
     prog.count:SetText(ptotal > 0 and string.format("%d / %d", done, ptotal) or "")
     local w = prog.track:GetWidth()

@@ -13,14 +13,21 @@ local CLASS = {
   Consumable = C.Consumable or 0, Weapon = C.Weapon or 2, Gem = C.Gem or 3, Armor = C.Armor or 4,
   Reagent = C.Reagent or 5, Tradegoods = C.Tradegoods or 7, ItemEnhancement = C.ItemEnhancement or 8,
   Recipe = C.Recipe or 9, Miscellaneous = C.Miscellaneous or 15,
+  Container = C.Container or 1, Projectile = C.Projectile or 6, Quiver = C.Quiver or 11,
 }
+-- "Everything" asks one category at a time: a browse with no category at all often gets no answer.
+local EVERYTHING = {}
+for _, k in ipairs({ "Tradegoods", "Reagent", "Consumable", "Recipe", "Weapon", "Armor", "Gem", "ItemEnhancement",
+                     "Miscellaneous", "Container", "Projectile", "Quiver" }) do
+  table.insert(EVERYTHING, { classID = CLASS[k] })
+end
 Sniper.Groups = {
   { key = "materials",   name = "Reagents & materials", filters = { { classID = CLASS.Tradegoods }, { classID = CLASS.Reagent } } },
   { key = "consumables", name = "Consumables",          filters = { { classID = CLASS.Consumable } } },
   { key = "recipes",     name = "Recipes & patterns",   filters = { { classID = CLASS.Recipe } } },
   { key = "gear",        name = "Gear (weapons & armor)", filters = { { classID = CLASS.Weapon }, { classID = CLASS.Armor } } },
   { key = "other",       name = "Gems, enchants & misc", filters = { { classID = CLASS.Gem }, { classID = CLASS.ItemEnhancement }, { classID = CLASS.Miscellaneous } } },
-  { key = "everything",  name = "Everything",           filters = {} },
+  { key = "everything",  name = "Everything",           filters = EVERYTHING },
 }
 -- a scan scope: one of the categories above, or one of your lists ("list:<id>")
 function Sniper.Group(key)
@@ -357,11 +364,16 @@ function Sniper.Start(mode, isRescan)
   -- 1. browse every category of the group, then pick candidates
   local results, filters = {}, #group.filters > 0 and group.filters or { false }
   local pending = #filters
+  local p = Sniper.progress[mode]
+  p.browseTotal, p.browsed, p.items = #filters, 0, 0
+  progress(mode, p)
   for _, f in ipairs(filters) do
     FF.Scan.Browse(f and { f } or {}, function(res)
       if myRun ~= runID then return end
       for _, r in ipairs(res or {}) do table.insert(results, r) end
       pending = pending - 1
+      p.browsed, p.items = p.browsed + 1, #results
+      progress(mode, p)
       if pending == 0 then Sniper.Candidates(mode, results, myRun) end
     end)
   end
