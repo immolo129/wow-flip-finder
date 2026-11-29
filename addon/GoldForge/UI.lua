@@ -587,6 +587,14 @@ local function buildSniperPage(parent, mode)
         GameTooltip:AddDoubleLine("Posting fee (deposit)", FF.Money(d.deposit), 1, 1, 1, 1, 1, 1)
         GameTooltip:AddLine("Profit already has the AH cut and the deposit taken off.", 0.56, 0.56, 0.6, true)
       end
+      local days = daysOf(d)
+      if days then GameTooltip:AddDoubleLine("Days to resell (region sales)", string.format("%.1f", days), 1, 1, 1, 1, 1, 1) end
+      local _, st = FF.Ledger.SellThrough(d.name)
+      if st and st.total > 0 then GameTooltip:AddDoubleLine("Your sell-through", FF.Ledger.SellThroughText(st), 1, 1, 1, 1, 1, 1) end
+      if d.belowFloor then
+        GameTooltip:AddLine(string.format("The resell price is under your Post minimum (%d%% of value): Post will keep it in your bags unless you lower that minimum.",
+          FF.db.post.floorPct), 0.94, 0.42, 0.38, true)
+      end
       GameTooltip:AddLine("Click: the listings you'd buy · Right-click: price history", 0.56, 0.56, 0.6)
       GameTooltip:Show()
     end)
@@ -780,7 +788,8 @@ local function buildRulesPage(parent)
     end
   end
   local src = dropdown(page, 230,
-    function() return { { text = "Value: Realm value", value = "realm" }, { text = "Value: Region value", value = "region" }, { text = "Value: Region sold value", value = "sale" } } end,
+    function() return { { text = "Value: Realm value", value = "realm" }, { text = "Value: Safe value (lower of market and 60-day)", value = "safe" },
+      { text = "Value: Region value", value = "region" }, { text = "Value: Region sold value", value = "sale" } } end,
     function() return "Value: " .. FF.SourceNames[FF.db.sniper.priceSource] end, nil,
     function(v) FF.db.sniper.priceSource = v end)
   src:SetPoint("TOPRIGHT", -20, -18)
@@ -798,6 +807,7 @@ local function buildRulesPage(parent)
     { "Min quantity", "minQty", nil, "Set 2 or more to skip single bait listings." },
     { "Min profit (gold)", "minProfit", 10000 },
     { "Max spend per deal (gold)", "maxSpend", 10000 },
+    { "Max days to sell", "maxDays", nil, "Skip deals that take longer than this to resell at the region's daily sales. 0 = off." },
   }, salesAndQuality(sniper))
   local second = section(-6 - first:GetHeight() - 12, "Item Sniper", items, {
     { "Max % of value", "maxPct", nil, "Only auctions below this % of the value." },
@@ -807,6 +817,7 @@ local function buildRulesPage(parent)
     { "Min daily sold", "minSold" },
     { "Min sell chance %", "minChance" },
     { "Max spend per deal (gold)", "maxSpend", 10000 },
+    { "Max days to sell", "maxDays", nil, "Skip deals that take longer than this to resell at the region's daily sales. 0 = off." },
   }, salesAndQuality(items))
   local vendorTop = -6 - first:GetHeight() - 12 - second:GetHeight() - 12
   local third = section(vendorTop, "Vendor Sniper", function() return FF.db.vendor end, {

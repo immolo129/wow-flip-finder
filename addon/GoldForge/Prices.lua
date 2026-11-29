@@ -15,7 +15,7 @@ local SOURCES = {
   vendorBuy = "VendorBuy",           -- what a vendor charges, for items vendors sell (crafting reagents)
 }
 FF.SourceKeys = { "realm", "minBuyout", "historical", "region", "sale", "saleRate", "soldPerDay", "numAuctions" }
-FF.SourceNames = { realm = "Realm value", region = "Region value", sale = "Region sold value" }
+FF.SourceNames = { realm = "Realm value", region = "Region value", sale = "Region sold value", safe = "Safe value" }
 
 function FF.HasTSM()
   return type(TSM_API) == "table" and type(TSM_API.GetCustomPriceValue) == "function"
@@ -53,6 +53,8 @@ function FF.Stats(itemID)
       soldPerDay = FF.Raw("soldPerDay", itemID),
       numAuctions = FF.Raw("numAuctions", itemID),
     }
+    -- safe value: the lower of the market value and the 60-day price, so a recent spike doesn't make deals look better
+    s.safe = (s.realm and s.historical) and math.min(s.realm, s.historical) or s.realm
     cache[itemID] = s
   end
   return s

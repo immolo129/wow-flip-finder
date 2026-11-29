@@ -89,6 +89,24 @@ local function ladderParts(ladder, last)
   return bought, after
 end
 
+-- Checks shared by the commodity and item snipers, run once the buy amount and resell price are known.
+-- -> reason to skip, or nil; also marks resell prices that Post would refuse (under its minimum %).
+local function resellChecks(itemID, buy, sell, value, cfg)
+  local sold = FF.Stats(itemID).soldPerDay
+  if (cfg.maxDays or 0) > 0 and sold and sold > 0 and buy / sold > cfg.maxDays then
+    return string.format("too slow to resell (%.1f days)", buy / sold)
+  end
+  if FF.Ledger and FF.Ledger.SellThrough then
+    local rate, st = FF.Ledger.SellThrough(C_Item.GetItemNameByID(itemID))
+    if rate and rate < 0.4 then return "usually expires for you (" .. FF.Ledger.SellThroughText(st) .. ")" end
+  end
+  return nil
+end
+local function belowPostFloor(sell, value)
+  local pct = FF.db.post and FF.db.post.floorPct
+  return pct and value and sell < value * pct / 100 or false
+end
+
 -- The deal rules. ladder: { {price=, qty=, [auctionID=, buyout=]}, ... } cheapest first.
 -- Returns a deal table or nil (and a reason, for the log).
 function Sniper.Evaluate(itemID, ladder, value, cfg, cut)
@@ -125,6 +143,8 @@ function Sniper.Evaluate(itemID, ladder, value, cfg, cut)
 
   -- resell just under the next listing, but never above the value
   local sell = nextPrice and math.min(nextPrice - 1, value) or value
+  local skip = resellChecks(itemID, buy, sell, value, cfg)
+  if skip then return nil, skip end
   local deposit = Sniper.Deposit(itemID, buy, true)
   local profit = buy * sell * (1 - cut) - cost - deposit
   local roi = cost > 0 and profit / cost or 0
@@ -134,6 +154,7 @@ function Sniper.Evaluate(itemID, ladder, value, cfg, cut)
   return {
     itemID = itemID, buy = buy, cost = cost, top = top, sell = sell, profit = profit, roi = roi,
     gap = gap, value = value, auctions = auctions, cut = cut, deposit = deposit, rows = rows, after = after,
+    belowFloor = belowPostFloor(sell, value),
   }
 end
 
@@ -177,6 +198,8 @@ function Sniper.EvaluateItems(itemID, ladder, value, cfg, cut)
   if buy == 0 then return nil, "not cheap enough" end
   local nextPrice = ladder[i] and ladder[i].price
   local sell = nextPrice and math.min(nextPrice - 1, value) or value
+  local skip = resellChecks(itemID, buy, sell, value, cfg)
+  if skip then return nil, skip end
   local deposit = Sniper.Deposit(itemID, buy, false)
   local profit = buy * sell * (1 - cut) - cost - deposit
   local roi = cost > 0 and profit / cost or 0
@@ -186,7 +209,7 @@ function Sniper.EvaluateItems(itemID, ladder, value, cfg, cut)
   return {
     itemID = itemID, buy = buy, cost = cost, top = top, sell = sell, profit = profit, roi = roi,
     gap = nextPrice and (nextPrice / top - 1) or math.huge, value = value, auctions = auctions, cut = cut, deposit = deposit,
-    rows = rows, after = after,
+    rows = rows, after = after, belowFloor = belowPostFloor(sell, value),
   }
 end
 
