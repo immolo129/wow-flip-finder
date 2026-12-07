@@ -1106,6 +1106,7 @@ function UI.Undock()
   blizzardThisVisit = true
   if AuctionHouseFrame then AuctionHouseFrame:SetAlpha(1) end
   if UI.ahButton then UI.ahButton:Show() end
+  if UI.PlaceAHTab then C_Timer.After(0.1, UI.PlaceAHTab) end
   if frame then
     frame.undocking = true
     frame:Hide()
@@ -1158,6 +1159,26 @@ FF:On("PLAYER_MONEY", function() UI.Header() end)
 -- event can come before the window is visible. So we hook the window itself: whenever it appears,
 -- Gold Forge takes its place (or, in Blizzard mode, the switch-back button shows).
 local hooked = false
+-- put the Gold Forge tab right after the rightmost tab under Blizzard's window (other addons add tabs late)
+function UI.PlaceAHTab()
+  local tab = UI.ahTab
+  if not tab or not AuctionHouseFrame then return end
+  local last, right = nil, -math.huge
+  local function consider(t)
+    if t and t ~= tab and t.IsShown and t:IsShown() and t.GetRight then
+      local r = t:GetRight()
+      if r and r > right then last, right = t, r end
+    end
+  end
+  for _, t in ipairs(AuctionHouseFrame.Tabs or {}) do consider(t) end
+  for i = 1, 20 do consider(_G["AuctionHouseFrameTab" .. i]) end
+  tab:ClearAllPoints()
+  if last then
+    tab:SetPoint("LEFT", last, "RIGHT", 3, 0)
+  else
+    tab:SetPoint("TOPLEFT", AuctionHouseFrame, "BOTTOMLEFT", 20, 2)
+  end
+end
 local function hookAuctionHouse()
   if hooked or not AuctionHouseFrame then return end
   hooked = true
@@ -1169,6 +1190,23 @@ local function hookAuctionHouse()
     GameTooltip:SetOwner(s, "ANCHOR_BOTTOM"); GameTooltip:SetText("Switch to Gold Forge", 1, 1, 1); GameTooltip:Show()
   end)
   UI.ahButton:HookScript("OnLeave", GameTooltip_Hide)
+  -- a tab at the bottom of Blizzard's window, after the other tabs (Auctionator, TSM, ...): switches to Gold Forge.
+  -- Uses Blizzard's own tab look when the game has it; it isn't added to Blizzard's tab list, so it can't
+  -- interfere with the other tabs.
+  local ok, tab = pcall(CreateFrame, "Button", "GoldForgeAHTab", AuctionHouseFrame, "AuctionHouseFrameTabTemplate")
+  if not ok or not tab then
+    tab = flatButton(AuctionHouseFrame, "Gold Forge", 100, 28, "primary")
+  else
+    tab:SetText("Gold Forge")
+    if PanelTemplates_TabResize then pcall(PanelTemplates_TabResize, tab, 0) end
+  end
+  tab:SetScript("OnClick", function() UI.Dock() end)
+  tab:HookScript("OnEnter", function(s)
+    GameTooltip:SetOwner(s, "ANCHOR_TOP"); GameTooltip:SetText("Switch to Gold Forge", 1, 1, 1); GameTooltip:Show()
+  end)
+  tab:HookScript("OnLeave", GameTooltip_Hide)
+  UI.ahTab = tab
+  UI.PlaceAHTab()
   AuctionHouseFrame:HookScript("OnShow", function() C_Timer.After(0, UI.OnAuctionHouseShown) end)
 end
 
@@ -1176,6 +1214,7 @@ function UI.OnAuctionHouseShown()
   if not ahOpen() then return end
   if blizzardThisVisit then
     if UI.ahButton then UI.ahButton:Show() end
+    C_Timer.After(0.3, UI.PlaceAHTab)   -- after the other addons have added their tabs
   else
     UI.Dock()
   end
