@@ -582,12 +582,26 @@ FF.UI.RegisterPage("farm", function(parent)
   local list = box(page, COL.card, COL.line)
   list:SetPoint("TOPLEFT", ctl, "BOTTOMLEFT", 0, -10); list:SetPoint("BOTTOMRIGHT", -20, 34)
   local VIEWS = {
-    farms = { { "Farm", 0, "LEFT" }, { "Zone", 140, "LEFT" }, { "Type", 112, "LEFT" }, { "Estimate g/h", 92 },
-              { "Your g/h", 84 }, { "Farmed", 62 }, { "", 96 } },
-    items = { { "Item", 0, "LEFT" }, { "Where", 220, "LEFT" }, { "Value", 80 }, { "Sold/day", 60 }, { "Vs 60-day", 66 },
-              { "Your rate", 72 }, { "Gold/hour", 90 } },
-    zones = { { "Zone", 0, "LEFT" }, { "Last farmed", 100, "LEFT" }, { "Time", 64 }, { "Kills/hour", 76 }, { "Total value", 100 },
-              { "Raw gold", 84 }, { "Gold/hour", 90 } },
+    farms = { { "Farm", 0, "LEFT", "The farm and its mobs. Click for drops, route, notes and the map pin." },
+              { "Zone", 140, "LEFT", "Where the farm is." },
+              { "Type", 112, "LEFT", "What kind of farm. The number is the Skinning skill needed, or the mob level ('Lv')." },
+              { "Estimate g/h", 92, nil, "Expected gold per hour. 'live' = drop chances x your kills per hour x today's TSM prices. 'notes' = the range from your notes." },
+              { "Your g/h", 84, nil, "What you actually made per hour there, measured from your own farming sessions." },
+              { "Farmed", 62, nil, "How long you've farmed there in total." }, { "", 96 } },
+    items = { { "Item", 0, "LEFT", "The item. Right-click for its price history." },
+              { "Where", 220, "LEFT", "Where it comes from." },
+              { "Value", 80, nil, "What one is worth: TSM's market value, or the vendor price if it doesn't sell on the AH." },
+              { "Sold/day", 60, nil, "How many sell per day across all EU auction houses (TSM)." },
+              { "Vs 60-day", 66, nil, "Today's price compared with its 60-day average: + = more expensive than usual." },
+              { "Your rate", 72, nil, "How many you looted per hour at your best spot." },
+              { "Gold/hour", 90, nil, "Your rate x value, counting at most one day of region sales per hour farmed." } },
+    zones = { { "Zone", 0, "LEFT", "A zone you've farmed in." },
+              { "Last farmed", 100, "LEFT", "When you last farmed there." },
+              { "Time", 64, nil, "Total time farmed there (pauses longer than 3 minutes don't count)." },
+              { "Kills/hour", 76, nil, "Your kills per hour there." },
+              { "Total value", 100, nil, "Everything you looted there at today's prices, plus raw gold." },
+              { "Raw gold", 84, nil, "Coins looted." },
+              { "Gold/hour", 90, nil, "Total value per hour farmed." } },
   }
   local NC = 7
   -- clickable column headers: click to sort, click again to flip the order
@@ -597,6 +611,8 @@ FF.UI.RegisterPage("farm", function(parent)
     local b = CreateFrame("Button", nil, list); b:SetHeight(16)
     b.fs = text(b, 11, COL.muted, nil, true); b.fs:SetAllPoints()
     b:SetScript("OnEnter", function(s) s.fs:SetTextColor(unpack(COL.gold)) end)
+    K.explain(b, function() local v = VIEWS[db().view] and db().view or "farms"; return VIEWS[v][i][1] end,
+      function() local v = VIEWS[db().view] and db().view or "farms"; return VIEWS[v][i][4] end)
     b:SetScript("OnLeave", function(s) s.fs:SetTextColor(unpack(COL.muted)) end)
     b:SetScript("OnClick", function()
       local v = VIEWS[db().view] and db().view or "farms"

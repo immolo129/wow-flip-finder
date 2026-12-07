@@ -94,6 +94,29 @@ local function pill(parent, label, color)
   return p
 end
 
+-- Hover explanation for a header, label or button: what a number means. Works on frames and on
+-- FontStrings (an invisible frame is put over the text). Title and body may be functions.
+local function explain(region, title, body)
+  local f = region
+  if not region.HookScript then
+    f = CreateFrame("Frame", nil, region:GetParent())
+    f:SetAllPoints(region)
+    f:SetFrameLevel(region:GetParent():GetFrameLevel() + 5)
+  end
+  if f.EnableMouse and not f:IsMouseEnabled() then f:EnableMouse(true) end
+  f:HookScript("OnEnter", function(s)
+    local t = type(title) == "function" and title() or title
+    local b = type(body) == "function" and body() or body
+    if not b or b == "" then return end
+    GameTooltip:SetOwner(s, "ANCHOR_TOP")
+    GameTooltip:SetText(t or "", 1, 1, 1)
+    GameTooltip:AddLine(b, nil, nil, nil, true)
+    GameTooltip:Show()
+  end)
+  f:HookScript("OnLeave", GameTooltip_Hide)
+  return f
+end
+
 local function checkbox(parent, label, get, set)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(20, 20)
@@ -336,6 +359,21 @@ local DEAL_COLS = {
   { key = "gap", label = "Gap", width = 66, sort = function(d) return d.gap end },
 }
 local BTN_W, PAD, ICON = 100, 14, 30
+-- what each sniper column means (shown when hovering the column header)
+local DEAL_TIPS = {
+  name = "The item. Click a row to see the listings you'd buy and the next sellers. Right-click: price history.",
+  buy = "How many you'd buy: the whole cheap group (Fast resale) or up to a few days of sales (Patient resale).",
+  top = "The highest price per item you'd pay. Every listing up to this price is part of the deal.",
+  cost = "The total gold you'd spend.",
+  sell = "The price per item you'd resell at: just under the next seller (Fast) or the normal price (Patient), never above the item's value.",
+  profit = "What you'd make once everything is resold, after the AH cut (5%, 15% at Blackwater) and the posting deposit.",
+  roi = "Return on investment: profit as a % of what you spend. 50% = you get 1.5 times your gold back.",
+  sold = "How many sell per day across all EU auction houses (TSM). Your own auction house sells only part of that.",
+  chance = "TSM's sell chance: how often a posted auction actually sells. Low = auctions often expire.",
+  days = "How many days of region sales your quantity is. Lower = your gold comes back faster.",
+  gap = "How much more the next seller asks than the most you'd pay. A big gap = room to resell at a profit. 'open' = nobody else is selling; '-' = not used (Patient or Vendor deals).",
+}
+for _, c in ipairs(DEAL_COLS) do c.tip = DEAL_TIPS[c.key] end
 
 local function fmtNum(v, dec) if not v then return "-" end return string.format(dec and "%.1f" or "%.0f", v) end
 -- the next sellers after your buy, each with how much dearer it is than the top price you pay
@@ -417,6 +455,13 @@ local function buildSniperPage(parent, mode)
   rules:SetPoint("TOPRIGHT", -14, -10)
   local fast = checkbox(card, "Fast sellers first", function() return cfg().fastFirst ~= false end, function(v) cfg().fastFirst = v end)
   fast:SetPoint("RIGHT", rules, "LEFT", -150, 0)
+  if mode == "items" then
+    -- one click for "only blue and epic": the same as Min quality = Rare on the Rules page
+    local rare = checkbox(card, "Only blue and epic", function() return (cfg().minQuality or 1) >= 3 end,
+      function(v) cfg().minQuality = v and 3 or 1 end)
+    rare:SetPoint("RIGHT", fast, "LEFT", -170, 0)
+    explain(rare, "Only blue and epic", "Skips everything below Rare (blue) quality. Same as Min quality: Rare on the Rules page.")
+  end
 
   -- stat cards (they stretch with the window)
   local stats = {}
@@ -486,6 +531,7 @@ local function buildSniperPage(parent, mode)
     h:SetScript("OnEnter", function(s) s.t:SetTextColor(unpack(COL.text)) end)
     h:SetScript("OnLeave", function() page:Refresh() end)
     h.col = col
+    if col.tip then explain(h, col.label, col.tip) end
     headers[i] = h
   end
   local sep = live:CreateTexture(nil, "ARTWORK"); sep:SetColorTexture(unpack(COL.line))
@@ -591,6 +637,10 @@ local function buildSniperPage(parent, mode)
       if days then GameTooltip:AddDoubleLine("Days to resell (region sales)", string.format("%.1f", days), 1, 1, 1, 1, 1, 1) end
       local _, st = FF.Ledger.SellThrough(d.name)
       if st and st.total > 0 then GameTooltip:AddDoubleLine("Your sell-through", FF.Ledger.SellThroughText(st), 1, 1, 1, 1, 1, 1) end
+      if d.patient then
+        GameTooltip:AddLine(string.format("Patient flip: no price jump needed. You resell at the normal price over about %.1f days of region sales.",
+          d.days or 0), 0.91, 0.69, 0.23, true)
+      end
       if d.belowFloor then
         GameTooltip:AddLine(string.format("The resell price is under your Post minimum (%d%% of value): Post will keep it in your bags unless you lower that minimum.",
           FF.db.post.floorPct), 0.94, 0.42, 0.38, true)
@@ -779,7 +829,7 @@ local function buildRulesPage(parent)
   local sniper, items = function() return FF.db.sniper end, function() return FF.db.items end
   local QUALITY = { [0] = "Poor", "Common", "Uncommon", "Rare", "Epic" }
   local toggles = {}
-  local function salesAndQuality(cfgFn)
+  local function salesAndQuality(cfgFn, withResell)
     return function(c, y)
       local sales = dropdown(c, 190,
         function() return { { text = "Sales filter: Daily sold", value = "sold" }, { text = "Sales filter: Sell chance", value = "chance" } } end,
@@ -792,6 +842,19 @@ local function buildRulesPage(parent)
         function(v) cfgFn().minQuality = v end)
       q:SetPoint("LEFT", sales, "RIGHT", 16, 0)
       table.insert(toggles, sales); table.insert(toggles, q)
+      if withResell then
+        local FAST, PATIENT = "Resell: Fast (just under the next seller)", "Resell: Patient (normal price, over days)"
+        local rs = dropdown(c, 260,
+          function() return { { text = FAST, value = "fast" }, { text = PATIENT, value = "patient" } } end,
+          function() return cfgFn().resell == "patient" and PATIENT or FAST end, nil,
+          function(v) cfgFn().resell = v end)
+        rs:SetPoint("LEFT", q, "RIGHT", 16, 0)
+        explain(rs, "Resell mode",
+          "Fast: only deals with a price jump above the cheap listings; you resell right away, just under the next seller.\n\n"
+          .. "Patient: no price jump needed. Buys listings below your Max % of value, up to a few days of sales (Max days to sell, or 3), "
+          .. "and you resell at the normal price over those days. Finds far more deals in busy markets; use the Safe value price source with it.")
+        table.insert(toggles, rs)
+      end
     end
   end
   local src = dropdown(page, 230,
@@ -815,7 +878,7 @@ local function buildRulesPage(parent)
     { "Min profit (gold)", "minProfit", 10000 },
     { "Max spend per deal (gold)", "maxSpend", 10000 },
     { "Max days to sell", "maxDays", nil, "Skip deals that take longer than this to resell at the region's daily sales. 0 = off." },
-  }, salesAndQuality(sniper))
+  }, salesAndQuality(sniper, true))
   local second = section(-6 - first:GetHeight() - 12, "Item Sniper", items, {
     { "Max % of value", "maxPct", nil, "Only auctions below this % of the value." },
     { "Max quantity", "maxQty", nil, "Recipes and gear: buy one or a few." },
@@ -996,7 +1059,7 @@ end
 -- building blocks for pages in other files
 FF.Kit = {
   COL = COL, box = box, text = text, setFont = setFont, flatButton = flatButton, pill = pill, checkbox = checkbox,
-  dropdown = dropdown, numberField = numberField, input = input, scrollbar = scrollbar, W = W, SIDE = SIDE, ROW_H = ROW_H,
+  dropdown = dropdown, numberField = numberField, input = input, scrollbar = scrollbar, explain = explain, W = W, SIDE = SIDE, ROW_H = ROW_H,
   status = function(msg) status(msg) end,
 }
 

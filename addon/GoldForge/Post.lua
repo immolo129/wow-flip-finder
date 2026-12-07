@@ -260,6 +260,14 @@ FF.UI.RegisterPage("post", function(parent)
   for _, c in ipairs(COLS) do
     local h = text(list, 11, COL.muted, nil, true); h:SetWidth(c[2] - 6); h:SetJustifyH(c[3] or "RIGHT")
     h:SetPoint("TOPLEFT", x + (c[1] == "Item" and 30 or 0) + (c[3] == "LEFT" and c[1] ~= "Item" and 10 or 0), -12); h:SetText(c[1])
+    local POST_TIPS = {
+      Item = "Items from your bags that can go on the auction house.",
+      Qty = "How many you'd post (stacks of the same item are combined).",
+      Cheapest = "The cheapest listing by someone else right now.",
+      ["Post at"] = "The price per item Gold Forge would post at: 1 below the cheapest, kept between your min and max % of value.",
+      Deposit = "The posting fee. You get it back when the item sells; you lose it if the auction expires.",
+    }
+    if POST_TIPS[c[1]] then K.explain(h, c[1], POST_TIPS[c[1]]) end
     x = x + c[2]
   end
   local scroll = CreateFrame("ScrollFrame", nil, list)

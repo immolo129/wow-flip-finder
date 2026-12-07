@@ -26,11 +26,32 @@ local function farmLines(tooltip, itemID, header)
   return true
 end
 
+-- crafting cost for items your characters can craft (recipes read from your profession windows)
+local function craftLines(tooltip, itemID, header)
+  if not (FF.Crafting and FF.Crafting.CostFor) then return false end
+  local cost, prof, missing = FF.Crafting.CostFor(itemID)
+  if not prof then return false end
+  if header then tooltip:AddLine(" "); tooltip:AddLine("|cffe9c25aGold Forge|r") end
+  if cost then
+    tooltip:AddDoubleLine("Crafting cost (" .. prof .. ")", FF.Money(cost), 1, 1, 1)
+    local value = FF.Value(itemID)
+    if value then
+      local profit = value * (1 - 0.05) - cost
+      tooltip:AddDoubleLine("Crafting profit after 5% AH cut", (profit < 0 and "-" or "") .. FF.Money(math.abs(profit)),
+        1, 1, 1, profit < 0 and 0.94 or 0.42, profit < 0 and 0.42 or 0.82, profit < 0 and 0.38 or 0.48)
+    end
+  elseif missing then
+    tooltip:AddDoubleLine("Crafting cost (" .. prof .. ")", "a reagent has no price", 1, 1, 1, 0.64, 0.6, 0.55)
+  end
+  return true
+end
+
 local function addLines(tooltip, itemID)
   if not FF.db or not FF.db.tooltip or not itemID then return end
   local s = FF.Stats(itemID)
   if not (s.realm or s.region or s.sale) then
-    if farmLines(tooltip, itemID, true) then tooltip:Show() end
+    local shown = farmLines(tooltip, itemID, true)
+    if craftLines(tooltip, itemID, not shown) or shown then tooltip:Show() end
     return
   end
   local gold = "|cffe9c25a"
@@ -48,6 +69,7 @@ local function addLines(tooltip, itemID)
     local r, g = p < 30 and 1 or (p < 60 and 1 or 0.4), p < 30 and 0.3 or (p < 60 and 0.8 or 1)
     tooltip:AddDoubleLine("Sell chance", string.format("%d%%", p + 0.5), 1, 1, 1, r, g, 0.3)
   end
+  craftLines(tooltip, itemID, false)
   farmLines(tooltip, itemID, false)
   tooltip:Show()
 end

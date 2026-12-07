@@ -116,7 +116,46 @@ end
 
 -- The deal rules. ladder: { {price=, qty=, [auctionID=, buyout=]}, ... } cheapest first.
 -- Returns a deal table or nil (and a reason, for the log).
+-- Patient flip (commodities): no price jump needed. Buy listings up to maxPct of the value, but only as
+-- many as the region sells in a few days, and resell at the normal value over those days.
+function Sniper.EvaluatePatient(itemID, ladder, value, cfg, cut)
+  local first = ladder and ladder[1]
+  if not first then return nil, "no listings" end
+  if not value or value <= 0 then return nil, "no value" end
+  local maxPrice = value * cfg.maxPct / 100
+  if first.price > maxPrice then return nil, "not cheap" end
+  local sold = FF.Stats(itemID).soldPerDay or 0
+  if sold <= 0 then return nil, "no region sales" end
+  local days = (cfg.maxDays or 0) > 0 and cfg.maxDays or 3
+  local cap = math.min(cfg.maxQty, math.max(1, math.floor(sold * days)))
+  local buy, cost, top, rows, last = 0, 0, 0, {}, 0
+  for i, row in ipairs(ladder) do
+    if row.price > maxPrice or buy >= cap then break end
+    local take = math.min(row.qty, cap - buy, math.floor((cfg.maxSpend - cost) / row.price))
+    if take <= 0 then break end
+    buy, cost, top, last = buy + take, cost + take * row.price, row.price, i
+    table.insert(rows, { price = row.price, qty = take })
+    if take < row.qty then break end
+  end
+  if buy < math.max(1, cfg.minQty) then return nil, "too few units" end
+  local sell = value
+  local skip = resellChecks(itemID, buy, sell, value, cfg)
+  if skip then return nil, skip end
+  local deposit = Sniper.Deposit(itemID, buy, true)
+  local profit = buy * sell * (1 - cut) - cost - deposit
+  local roi = cost > 0 and profit / cost or 0
+  if profit < cfg.minProfit then return nil, "profit too small" end
+  if roi * 100 < cfg.minRoi then return nil, "ROI too small" end
+  local _, after = ladderParts(ladder, last)
+  return {
+    itemID = itemID, buy = buy, cost = cost, top = top, sell = sell, profit = profit, roi = roi,
+    gap = nil, value = value, auctions = {}, cut = cut, deposit = deposit, rows = rows, after = after,
+    belowFloor = belowPostFloor(sell, value), patient = true, days = buy / sold,
+  }
+end
+
 function Sniper.Evaluate(itemID, ladder, value, cfg, cut)
+  if cfg.resell == "patient" then return Sniper.EvaluatePatient(itemID, ladder, value, cfg, cut) end
   local first = ladder and ladder[1]
   if not first then return nil, "no listings" end
   if not value or value <= 0 then return nil, "no value" end
@@ -193,6 +232,11 @@ end
 function Sniper.EvaluateItems(itemID, ladder, value, cfg, cut)
   if not ladder or not ladder[1] then return nil, "no listings" end
   if not value or value <= 0 then return nil, "no value" end
+  -- rarely-sold items have unreliable market values (a few odd sales): skip items that never sell, and
+  -- for items selling less than once a day use what they actually sold for when that's lower
+  local st = FF.Stats(itemID)
+  if not st.soldPerDay or st.soldPerDay <= 0 then return nil, "never sells in the region" end
+  if st.soldPerDay < 1 and st.sale and st.sale < value then value = st.sale end
   local maxPrice = value * cfg.maxPct / 100
   local buy, cost, top, auctions, i = 0, 0, 0, {}, 1
   while ladder[i] and ladder[i].price <= maxPrice and buy + ladder[i].qty <= cfg.maxQty do

@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.11.2"
+FF.version = "0.12.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -13,6 +13,7 @@ local DEFAULTS = {
     group = "materials",
     priceSource = "realm",  -- realm = DBMarket, region = DBRegionMarketAvg, sale = DBRegionSaleAvg, safe = lower of DBMarket and DBHistorical
     maxDays = 0,            -- skip deals that take longer than this many days to resell (0 = off)
+    resell = "fast",        -- "fast" = just under the next seller (needs a price jump); "patient" = normal price over days
     maxPct = 90,            -- only listings below this % of the value
     salesFilter = "sold",   -- "sold" = daily sold, "chance" = sell chance
     minSold = 20,           -- units sold per day (region)

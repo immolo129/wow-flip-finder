@@ -54,6 +54,19 @@ Invest.Themes = {
       { 250067, "Bat Hachee (+20 Intellect)", craft = { { 12223, 3 }, { 3713, 2 } } },
       { 20452, "Smoked Desert Dumplings", craft = { { 20424, 1 }, { 3713, 1 } } },
     } },
+  { key = "demand", name = "Top demand (most gold traded)",
+    why = "The items with the most gold traded per day across the EU Forever auction houses (TSM data, 7 Dec 2026). "
+      .. "Big, liquid markets: easy to buy and sell in quantity. Prices are live; only buy what's below normal.",
+    items = {
+      { 14342, "Mooncloth: about 12,600g traded a day. Tailoring cooldown." },
+      { 15409, "Refined Deeprock Salt: about 10,700g a day. Made from Deeprock Salt with a Salt Shaker (cooldown)." },
+      { 12360, "Arcanite Bar: about 7,800g a day. Alchemy transmute; Blacksmithing tier." },
+      { 15407, "Cured Rugged Hide: about 5,500g a day. Leatherworking cooldown; Leatherworking tier." },
+      { 12363, "Arcane Crystal: about 4,600g a day." },
+      { 7080 }, { 16006 }, { 16203 }, { 14344 }, { 8170 }, { 13468 }, { 20725 }, { 12811 }, { 14047 },
+      { 13463 }, { 11178 }, { 13512 }, { 12810 }, { 13452 }, { 3860 }, { 12359 }, { 15416 }, { 14227 },
+      { 16202 }, { 15417 }, { 14048 }, { 18335 }, { 10620 }, { 7077 }, { 13444 }, { 7068 }, { 12803 },
+    } },
   { key = "ench", name = "Enchanting & crafting materials",
     why = "Materials for enchants and crafted gear. No fixed date: buy when they're cheap, sell when they're back to normal.",
     items = {
@@ -355,13 +368,22 @@ FF.UI.RegisterPage("invest", function(parent)
   local list = box(page, COL.card, COL.line)
   list:SetPoint("TOPLEFT", set, "BOTTOMLEFT", 0, -10); list:SetPoint("BOTTOMRIGHT", -20, 34)
   local COLS = {
-    { "Item", 0, "LEFT" }, { "Now", 78 }, { "Normal", 78 }, { "Vs normal", 66 }, { "Sold/day", 58 },
-    { "Buy", 46 }, { "Profit", 78 }, { "Verdict", 86 },
+    { "Item", 0, "LEFT", "The item. Click a row for the full buy plan; right-click for its price history." },
+    { "Now", 78, nil, "The cheapest price on the auction house right now, from your scan." },
+    { "Normal", 78, nil, "What it usually costs: TSM's 60-day price on your auction house (the region average if there's none)." },
+    { "Vs normal", 66, nil, "Today's price compared with normal. Negative (green) = cheaper than usual, a buy signal. Positive (red) = more expensive than usual." },
+    { "Sold/day", 58, nil, "How many sell per day across all EU auction houses (TSM). Higher = easier to sell again. Your own auction house sells only part of that." },
+    { "Buy", 46, nil, "How many the buy plan would buy: listings up to 'Pay up to % of normal', within 'Budget per item' and 'Days of sales'." },
+    { "Profit", 78, nil, "Expected profit if you buy the plan's amount and later sell at the normal price, after the AH cut and the deposit." },
+    { "Verdict", 86, nil, "Buy = cheap and sells well. Watch = cheap, but nothing fits your limits. Fair price = close to normal. Already up = the rise has happened. Sells slowly = few sales, or your auctions of it usually expire." },
   }
   local BTN = 100
   local heads = {}
   for i, c in ipairs(COLS) do
-    local h = text(list, 11, COL.muted, nil, true); h:SetText(c[1]); h:SetJustifyH(c[3] or "RIGHT")
+    local h = CreateFrame("Frame", nil, list)
+    h:SetHeight(16); h:SetFrameLevel(list:GetFrameLevel() + 3)
+    h.fs = text(h, 11, COL.muted, nil, true); h.fs:SetAllPoints(); h.fs:SetText(c[1]); h.fs:SetJustifyH(c[3] or "RIGHT")
+    if c[4] then K.explain(h, c[1], c[4]) end
     heads[i] = h
   end
   local scroll = CreateFrame("ScrollFrame", nil, list)

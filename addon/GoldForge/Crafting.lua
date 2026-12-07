@@ -76,6 +76,33 @@ function Crafting.ReagentPrice(itemID)
   return ah, "AH"
 end
 
+-- What it costs to craft one of an item, from the recipes any of your characters know.
+-- -> cost per item (or nil if a reagent has no price), profession name, missing-price flag; nil if no known recipe
+local byOutput
+FF:On("FF_CRAFTING_CHANGED", function() byOutput = nil end)
+function Crafting.CostFor(itemID)
+  if not itemID then return nil end
+  if not byOutput then
+    byOutput = {}
+    for _, profs in pairs(FF.db.recipes or {}) do
+      for prof, data in pairs(profs) do
+        for _, r in pairs(data.recipes or {}) do
+          if r.out then byOutput[r.out] = byOutput[r.out] or { r = r, prof = prof } end
+        end
+      end
+    end
+  end
+  local e = byOutput[itemID]
+  if not e then return nil end
+  local cost, missing = 0, false
+  for _, rg in ipairs(e.r.reagents or {}) do
+    local price = Crafting.ReagentPrice(rg[1])
+    if price then cost = cost + price * rg[2] else missing = true end
+  end
+  local qty = ((e.r.qmin or 1) + (e.r.qmax or e.r.qmin or 1)) / 2
+  return (not missing) and cost / qty or nil, e.prof, missing
+end
+
 -- every known recipe with its numbers. -> list of rows
 function Crafting.Rows(profFilter)
   local out = {}
