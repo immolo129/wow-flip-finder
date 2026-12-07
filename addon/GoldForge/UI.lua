@@ -1182,14 +1182,7 @@ end
 local function hookAuctionHouse()
   if hooked or not AuctionHouseFrame then return end
   hooked = true
-  UI.ahButton = flatButton(AuctionHouseFrame, "Gold Forge", 110, 24, "primary", function() UI.Dock() end)
-  UI.ahButton:SetPoint("TOPRIGHT", AuctionHouseFrame, "TOPRIGHT", -70, -3)
-  UI.ahButton:SetFrameStrata("HIGH")
-  UI.ahButton:SetScript("OnEnter", function(s)
-    s:SetBackdropBorderColor(1, 1, 1, 1)
-    GameTooltip:SetOwner(s, "ANCHOR_BOTTOM"); GameTooltip:SetText("Switch to Gold Forge", 1, 1, 1); GameTooltip:Show()
-  end)
-  UI.ahButton:HookScript("OnLeave", GameTooltip_Hide)
+  -- (the old "Gold Forge" button at the top of Blizzard's window is gone: the tab below replaces it)
   -- a tab at the bottom of Blizzard's window, after the other tabs (Auctionator, TSM, ...): switches to Gold Forge.
   -- Uses Blizzard's own tab look when the game has it; it isn't added to Blizzard's tab list, so it can't
   -- interfere with the other tabs.
