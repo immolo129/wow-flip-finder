@@ -82,6 +82,26 @@ FF.FarmData = {
     mobs = { "Stonelash Scorpid" }, cat = "Skinning", skill = { 270, 300 }, drops = { { 15408 } },
     notes = "Not worth it at the current scale price." },
 
+  -- ---------- herbs and ore (general Classic knowledge; Gold Guide measures your own g/h) ----------
+  { id = "herb_felwood", name = "Felwood herbs", zone = "Felwood", area = "Whole zone", cat = "Herbalism", skill = { 270, 300 }, gather = true,
+    drops = { { 13463 }, { 13466 }, { 8846 }, { 13464 } }, notes = "Dreamfoil, Plaguebloom, Gromsblood and Golden Sansam." },
+  { id = "herb_ungoro", name = "Un'Goro herbs", zone = "Un'Goro Crater", area = "Whole crater", cat = "Herbalism", skill = { 260, 300 }, gather = true,
+    drops = { { 13463 }, { 13465 }, { 13464 } }, notes = "Dreamfoil, Mountain Silversage and Golden Sansam. Combine with Thorium if you also mine." },
+  { id = "herb_winterspring", name = "Winterspring herbs", zone = "Winterspring", area = "Whole zone", cat = "Herbalism", skill = { 280, 300 }, gather = true,
+    drops = { { 13467 }, { 13465 }, { 13468 } }, notes = "Icecap and Mountain Silversage, with a chance at Black Lotus." },
+  { id = "herb_epl", name = "Eastern Plaguelands herbs", zone = "Eastern Plaguelands", area = "Whole zone", cat = "Herbalism", skill = { 270, 300 }, gather = true,
+    drops = { { 13466 }, { 8836 }, { 13468 } }, notes = "Plaguebloom and Arthas' Tears, with a chance at Black Lotus." },
+  { id = "ore_ungoro", name = "Un'Goro thorium", zone = "Un'Goro Crater", area = "Crater walls and caves", cat = "Mining", skill = { 230, 300 }, gather = true,
+    drops = { { 10620 }, { 12363 }, { 12361 }, { 7910 } }, notes = "Small and rich Thorium veins. Arcane Crystals come from rich veins (Mining 255+)." },
+  { id = "ore_silithus", name = "Silithus thorium", zone = "Silithus", area = "Zone edges", cat = "Mining", skill = { 230, 300 }, gather = true,
+    drops = { { 10620 }, { 12363 }, { 12361 }, { 7910 } }, notes = "Small and rich Thorium veins around the edges of the zone." },
+  { id = "ore_winterspring", name = "Winterspring thorium", zone = "Winterspring", area = "Mountainsides", cat = "Mining", skill = { 230, 300 }, gather = true,
+    drops = { { 10620 }, { 12363 }, { 12361 }, { 7910 } } },
+  { id = "ore_bs", name = "Burning Steppes thorium", zone = "Burning Steppes", area = "Whole zone", cat = "Mining", skill = { 230, 300 }, gather = true,
+    drops = { { 10620 }, { 12363 }, { 7910 } } },
+  { id = "ore_epl", name = "Eastern Plaguelands thorium", zone = "Eastern Plaguelands", area = "Whole zone", cat = "Mining", skill = { 230, 300 }, gather = true,
+    drops = { { 10620 }, { 12363 }, { 12361 } } },
+
   -- ---------- dungeons, groups, weekly ----------
   { id = "dm_north_tribute", name = "Dire Maul North Tribute (solo)", zone = "Dire Maul", area = "Feralas",
     cat = "Dungeon", est = { 50, 75 },

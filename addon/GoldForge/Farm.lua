@@ -103,21 +103,29 @@ local function addItem(itemID, qty)
   S.items[itemID] = (S.items[itemID] or 0) + qty
 end
 
+-- remember where you are (for the farm's map pin and learned route): the average spot, and up to
+-- 200 individual kill/gather spots per session
+local function notePos()
+  if not S then return end
+  local map = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+  if not pos then return end
+  local x, y = pos:GetXY()
+  if not x or x <= 0 then return end
+  S.pos = S.pos or { map = map, x = 0, y = 0, n = 0 }
+  if S.pos.map ~= map then return end
+  S.pos.x, S.pos.y, S.pos.n = S.pos.x + x, S.pos.y + y, S.pos.n + 1
+  S.pts = S.pts or {}
+  if #S.pts < 200 then table.insert(S.pts, { math.floor(x * 1000 + 0.5) / 1000, math.floor(y * 1000 + 0.5) / 1000 }) end
+end
+
 FF:On("COMBAT_LOG_EVENT_UNFILTERED", function()
   local _, sub, _, src, _, _, _, dst, dstName = CombatLogGetCurrentEventInfo()
   if sub ~= "PARTY_KILL" then return end
   if src ~= UnitGUID("player") and src ~= UnitGUID("pet") then return end
   if not touch() then return end
   S.kills = S.kills + 1
-  local map = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
-  local pos = map and C_Map.GetPlayerMapPosition(map, "player")
-  if pos then
-    local x, y = pos:GetXY()
-    if x and x > 0 then
-      S.pos = S.pos or { map = map, x = 0, y = 0, n = 0 }
-      if S.pos.map == map then S.pos.x, S.pos.y, S.pos.n = S.pos.x + x, S.pos.y + y, S.pos.n + 1 end
-    end
-  end
+  notePos()
   local id = npcID(dst)
   if id then
     local m = S.mobs[id] or { name = dstName, n = 0 }
@@ -153,7 +161,7 @@ FF:On("LOOT_OPENED", function()
     else kind = "drop" end
     if kind and touch() then
       looted[guid] = sig
-      if kind == "skin" then S.skins = S.skins + 1 elseif kind == "gather" then S.gathers = S.gathers + 1 end
+      if kind == "skin" then S.skins = S.skins + 1 elseif kind == "gather" then S.gathers = S.gathers + 1; notePos() end
       for _, it in ipairs(items) do addItem(it[1], it[2]) end
     end
   end
@@ -279,9 +287,11 @@ end
 function Farm.FarmOf(s)
   local best, bestN = nil, 0
   for _, f in ipairs(FF.FarmData or {}) do
-    if f.zone == s.zone and f.mobs then
+    if f.zone == s.zone and (f.mobs or f.gather) then
       local n = 0
-      for _, m in pairs(s.mobs or {}) do if mobMatches(f, m.name) then n = n + m.n end end
+      if f.mobs then for _, m in pairs(s.mobs or {}) do if mobMatches(f, m.name) then n = n + m.n end end end
+      -- gathering farms: count the herbs/ore you picked up that the farm is about
+      if f.gather then for _, d in ipairs(f.drops or {}) do n = n + ((s.items or {})[d[1]] or 0) end end
       if n > bestN then best, bestN = f, n end
     end
   end
@@ -438,35 +448,148 @@ local function setPin(m, x, y)
   return ok
 end
 
+-- ---------- routes: your own recorded route, or one learned from where you killed and gathered ----------
+-- Add point: remember where you're standing as the next point of this farm's route
+function Farm.AddRoutePoint(f)
+  local map = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+  local x, y = pos and pos:GetXY()
+  if not x or x == 0 then FF.Kit.status("Can't read your position here (inside an instance?)."); return end
+  db().routes = db().routes or {}
+  local r = db().routes[f.id]
+  if not r or r.map ~= map then r = { map = map, pts = {} }; db().routes[f.id] = r end
+  table.insert(r.pts, { x, y })
+  FF.Kit.status(string.format("Route point %d added for %s (%.0f, %.0f). The Map pin follows your points in this order.", #r.pts, f.name, x * 100, y * 100))
+  FF:Fire("FF_FARM_CHANGED")
+end
+function Farm.ClearRoute(f)
+  if db().routes then db().routes[f.id] = nil end
+  FF.Kit.status("Your route for " .. f.name .. " is cleared. The pin uses the learned route or spot again.")
+  FF:Fire("FF_FARM_CHANGED")
+end
+
+-- Learned route: group the spots where you killed or gathered for this farm into up to 6 busy areas
+-- and order them as a loop, nearest area next. -> map, points, number of spots used
+function Farm.LearnedRoute(f)
+  local map, pts = nil, {}
+  local list = {}
+  for _, s in ipairs(db().sessions) do table.insert(list, s) end
+  if S then table.insert(list, S) end
+  for _, s in ipairs(list) do
+    if s.pts and s.pos and Farm.FarmOf(s) == f then
+      map = map or s.pos.map
+      if s.pos.map == map then for _, p in ipairs(s.pts) do table.insert(pts, p) end end
+    end
+  end
+  if #pts < 6 then return nil end
+  local CELL, cells = 0.04, {}
+  for _, p in ipairs(pts) do
+    local key = math.floor(p[1] / CELL) .. ":" .. math.floor(p[2] / CELL)
+    local c = cells[key] or { x = 0, y = 0, n = 0 }
+    c.x, c.y, c.n = c.x + p[1], c.y + p[2], c.n + 1
+    cells[key] = c
+  end
+  local busy, minN = {}, math.max(2, #pts * 0.04)
+  for _, c in pairs(cells) do if c.n >= minN then table.insert(busy, { c.x / c.n, c.y / c.n, n = c.n }) end end
+  table.sort(busy, function(a, b) return a.n > b.n end)
+  while #busy > 6 do table.remove(busy) end
+  if #busy == 0 then return nil end
+  local ordered = { table.remove(busy, 1) }
+  while #busy > 0 do
+    local last, bestJ, bestD = ordered[#ordered], 1, math.huge
+    for j, c in ipairs(busy) do
+      local d = (c[1] - last[1]) ^ 2 + (c[2] - last[2]) ^ 2
+      if d < bestD then bestJ, bestD = j, d end
+    end
+    table.insert(ordered, table.remove(busy, bestJ))
+  end
+  return map, ordered, #pts
+end
+
+-- the points the Map pin walks through, best source first. -> map, points {x, y (0-1), label}, where from
+function Farm.RouteFor(f)
+  local u = db().routes and db().routes[f.id]
+  if u and u.pts and #u.pts > 0 then
+    local out = {}
+    for i, p in ipairs(u.pts) do out[i] = { p[1], p[2], "your point " .. i } end
+    return u.map, out, "your recorded route"
+  end
+  local lm, lp, n = Farm.LearnedRoute(f)
+  if lm then
+    local out = {}
+    for i, p in ipairs(lp) do out[i] = { p[1], p[2], "busy area " .. i } end
+    return lm, out, "learned from " .. n .. " of your kills and nodes"
+  end
+  if f.route then
+    local m = mapIDFor(f.zone)
+    if m then
+      local out = {}
+      for i, p in ipairs(f.route) do out[i] = { p[1] / 100, p[2] / 100, p[3] } end
+      return m, out, "the route from your notes"
+    end
+  end
+end
+
+-- following a route: the pin moves on by itself when you reach the current point
+local follow = nil
+function Farm.Following() return follow and follow.f end
+
 function Farm.PinNext(f)
-  local sm, sx, sy, how = Farm.Spot(f)
-  if sm then
-    if setPin(sm, sx, sy) then
-      FF.Kit.status(string.format("Map pin for %s at (%.0f, %.0f): %s.", f.name, sx * 100, sy * 100, how))
+  local m, pts, how = Farm.RouteFor(f)
+  if m and pts and #pts > 1 then
+    if not follow or follow.f ~= f then follow = { f = f, idx = 0 } end
+    follow.map, follow.pts, follow.how = m, pts, how
+    follow.idx = follow.idx % #pts + 1
+    local p = pts[follow.idx]
+    if TomTom and TomTom.AddWaypoint and not f.tomtom then
+      for _, q in ipairs(pts) do TomTom:AddWaypoint(m, q[1], q[2], { title = f.name .. ": " .. q[3] }) end
+      f.tomtom = true
+    end
+    if setPin(m, p[1], p[2]) then
+      FF.Kit.status(string.format("Route %d/%d for %s: %s (%.0f, %.0f), %s. The pin moves on by itself when you get there.",
+        follow.idx, #pts, f.name, p[3], p[1] * 100, p[2] * 100, how))
     else
       FF.Kit.status("The game didn't accept a map pin there.")
     end
     return
   end
-  if not f.route then
-    -- no exact spot yet: show the zone on the world map instead of a made-up pin
-    local zm = f.zone and mapIDFor(f.zone)
-    if zm and OpenWorldMap then pcall(OpenWorldMap, zm) end
-    FF.Kit.status("No exact spot for " .. f.name .. " yet" .. (zm and " (showing " .. f.zone .. " on the map)" or "")
-      .. ". Farm there once and Gold Guide learns the spot, or stand there and press Save spot.")
+  follow = nil
+  local sm, sx, sy, why = Farm.Spot(f)
+  if not sm and m and pts and #pts == 1 then sm, sx, sy, why = m, pts[1][1], pts[1][2], how end
+  if sm then
+    if setPin(sm, sx, sy) then
+      FF.Kit.status(string.format("Map pin for %s at (%.0f, %.0f): %s.", f.name, sx * 100, sy * 100, why))
+    else
+      FF.Kit.status("The game didn't accept a map pin there.")
+    end
     return
   end
-  local m = mapIDFor(f.zone)
-  if not m then FF.Kit.status("Couldn't find " .. f.zone .. " on the map."); return end
-  if TomTom and TomTom.AddWaypoint and not f.tomtom then
-    for _, p in ipairs(f.route) do TomTom:AddWaypoint(m, p[1] / 100, p[2] / 100, { title = f.name .. ": " .. p[3] }) end
-    f.tomtom = true
-  end
-  f.pinIdx = (f.pinIdx or 0) % #f.route + 1
-  local p = f.route[f.pinIdx]
-  setPin(m, p[1] / 100, p[2] / 100)
-  FF.Kit.status(string.format("Map pin %d/%d: %s (%d, %d). Click again for the next point.", f.pinIdx, #f.route, p[3], p[1], p[2]))
+  -- no spot yet: show the zone on the world map instead of a made-up pin
+  local zm = f.zone and mapIDFor(f.zone)
+  if zm and OpenWorldMap then pcall(OpenWorldMap, zm) end
+  FF.Kit.status("No spot for " .. f.name .. " yet" .. (zm and " (showing " .. f.zone .. " on the map)" or "")
+    .. ". Farm there once and Gold Guide learns the route, or use Add point to record your own.")
 end
+
+local followTick, followAcc = CreateFrame("Frame"), 0
+followTick:SetScript("OnUpdate", function(_, elapsed)
+  if not follow then return end
+  followAcc = followAcc + elapsed
+  if followAcc < 1 then return end
+  followAcc = 0
+  local map = C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  if map ~= follow.map then return end
+  local pos = C_Map.GetPlayerMapPosition(map, "player")
+  local x, y = pos and pos:GetXY()
+  local p = follow.pts[follow.idx]
+  if not (x and p) then return end
+  if (x - p[1]) ^ 2 + (y - p[2]) ^ 2 < 0.02 ^ 2 then
+    follow.idx = follow.idx % #follow.pts + 1
+    local q = follow.pts[follow.idx]
+    setPin(follow.map, q[1], q[2])
+    FF.Kit.status(string.format("Next point %d/%d for %s: %s.", follow.idx, #follow.pts, follow.f.name, q[3]))
+  end
+end)
 
 -- ---------- "where to farm" for item tooltips ----------
 local whereIndex
@@ -693,6 +816,13 @@ FF.UI.RegisterPage("farm", function(parent)
     r.pin:SetPoint("TOPRIGHT", -12, -4)
     r.save = button(r, "Save spot", 84, 22, "ghost", function() if r.data and r.data.farm then Farm.SaveSpot(r.data.farm) end end)
     r.save:SetPoint("TOPRIGHT", r.pin, "BOTTOMRIGHT", 0, -6)
+    r.addpt = button(r, "Add point", 84, 22, "ghost", function() if r.data and r.data.farm then Farm.AddRoutePoint(r.data.farm) end end)
+    r.addpt:SetPoint("TOPRIGHT", r.save, "BOTTOMRIGHT", 0, -6)
+    K.explain(r.addpt, "Add point", "Adds where you're standing as the next point of your own route for this farm. The Map pin then walks you through your points in order.")
+    r.clearpt = button(r, "Clear route", 84, 22, "ghost", function() if r.data and r.data.farm then Farm.ClearRoute(r.data.farm) end end)
+    r.clearpt:SetPoint("TOPRIGHT", r.addpt, "BOTTOMRIGHT", 0, -6)
+    K.explain(r.clearpt, "Clear route", "Forgets the points you added for this farm. The pin then uses the route learned from your farming.")
+    K.explain(r.pin, "Map pin", "Puts the game's map pin on this farm. With a route (yours, learned from your kills and nodes, or from your notes), each click goes to the next point, and the pin moves on by itself when you get there.")
     r.save:SetScript("OnEnter", function(s)
       GameTooltip:SetOwner(s, "ANCHOR_LEFT"); GameTooltip:SetText("Save spot", 1, 1, 1)
       GameTooltip:AddLine("Stand where you farm this and click: the map pin goes here from now on.", nil, nil, nil, true); GameTooltip:Show()
@@ -792,6 +922,9 @@ FF.UI.RegisterPage("farm", function(parent)
       local vals
       r.pin:SetShown(v == "farms" and d.farm and d.farm.zone ~= "Anywhere")
       r.save:SetShown(v == "farms" and d.farm and d.farm.zone ~= "Anywhere" and expanded[d.key] == true)
+      r.addpt:SetShown(r.save:IsShown())
+      r.clearpt:SetShown(r.save:IsShown() and d.farm and db().routes and db().routes[d.farm.id] ~= nil or false)
+      if v == "farms" and d.farm then r.pin:SetLabel(Farm.Following() == d.farm and "Next point" or "Map pin") end
       if v == "farms" then
         local f = d.farm
         r.icon:Show()
@@ -853,8 +986,21 @@ FF.UI.RegisterPage("farm", function(parent)
               dr[2] and string.format(" (%.1f%%%s)", dr[2], dr[3] and string.format(", about %d each", dr[3]) or "") or ""))
           end
           if #parts > 0 then table.insert(lines, "|cffe8b13aDrops:|r " .. table.concat(parts, ",  ")) end
+          local mk = {}
+          for j = 1, math.min(3, #(f.drops or {})) do
+            local id = f.drops[j][1]
+            local st = FF.Stats(id)
+            if st.soldPerDay then
+              local tr = (st.realm and st.historical and st.historical > 0) and string.format(", %+d%% vs 60-day", (st.realm / st.historical - 1) * 100) or ""
+              table.insert(mk, string.format("%s %.0f/day%s", C_Item.GetItemNameByID(id) or ("item " .. id), st.soldPerDay, tr))
+            end
+          end
+          if #mk > 0 then table.insert(lines, "|cffe8b13aMarket (region):|r " .. table.concat(mk, ",  ")) end
           if f.mobs then table.insert(lines, "|cffe8b13aMobs:|r " .. table.concat(f.mobs, ", ") .. (f.area and ("  ·  " .. f.area) or "")) end
-          if f.skill then table.insert(lines, string.format("|cffe8b13aSkinning:|r %d-%d", f.skill[1], f.skill[2])) end
+          if f.skill then
+            local prof = (f.cat == "Herbalism" or f.cat == "Mining") and f.cat or "Skinning"
+            table.insert(lines, string.format("|cffe8b13a%s:|r %d-%d", prof, f.skill[1], f.skill[2]))
+          end
           if d.live then
             table.insert(lines, string.format("Live estimate: drop chance x %d kills/h x today's TSM price (drops with a known chance only; chances are Classic data from Wowhead/metabot, Forever may differ). Your notes said %s.",
               db().kph or 140, f.est and string.format("%d-%dg/h", f.est[1], f.est[2]) or "no estimate"))
@@ -867,6 +1013,12 @@ FF.UI.RegisterPage("farm", function(parent)
             local pts = {}
             for _, p in ipairs(f.route) do table.insert(pts, string.format("%s (%d, %d)", p[3], p[1], p[2])) end
             table.insert(lines, "|cffe8b13aRoute:|r " .. table.concat(pts, " -> ") .. "   (Map pin button: next point)")
+          end
+          local rm, rpts, rhow = Farm.RouteFor(f)
+          if rm and rpts and #rpts > 1 and not f.route then
+            table.insert(lines, string.format("|cffe8b13aRoute:|r %d points, %s. Press Map pin to follow it.", #rpts, rhow))
+          elseif rm and rpts and #rpts > 1 and rhow ~= "the route from your notes" then
+            table.insert(lines, string.format("|cffe8b13aYour route:|r %d points, %s (used instead of the notes route).", #rpts, rhow))
           end
           local sm, sx, sy, how = Farm.Spot(f)
           if sm then table.insert(lines, string.format("|cffe8b13aMap pin:|r (%.0f, %.0f), %s.", sx * 100, sy * 100, how)) end
@@ -897,6 +1049,7 @@ FF.UI.RegisterPage("farm", function(parent)
         r.detail:ClearAllPoints(); r.detail:SetPoint("TOPLEFT", 44, -K.ROW_H); r.detail:SetWidth(width - (v == "farms" and 160 or 60))
         r.detail:SetText(table.concat(lines, "\n"))
         h = K.ROW_H + r.detail:GetStringHeight() + 10
+        if v == "farms" then h = math.max(h, 122) end   -- room for the route buttons
       end
       r:SetHeight(h)
       r:Show()
