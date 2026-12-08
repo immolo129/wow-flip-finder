@@ -1,7 +1,7 @@
 -- Gold Forge: Gold Guide. What's worth farming, measured from your own farming.
 -- The game doesn't tell addons drop rates or how fast you kill, so Gold Guide records your farming
 -- sessions (kills, loot, skinning, gathering and raw gold per zone) and prices everything with TSM.
--- It only listens to game events (combat log kills and loot windows); it never acts for you.
+-- It only listens to game events (loot windows: a looted creature counts as a kill); it never acts for you.
 local _, FF = ...
 local Farm = {}
 FF.Farm = Farm
@@ -119,21 +119,20 @@ local function notePos()
   if #S.pts < 200 then table.insert(S.pts, { math.floor(x * 1000 + 0.5) / 1000, math.floor(y * 1000 + 0.5) / 1000 }) end
 end
 
-FF:On("COMBAT_LOG_EVENT_UNFILTERED", function()
-  local _, sub, _, src, _, _, _, dst, dstName = CombatLogGetCurrentEventInfo()
-  if sub ~= "PARTY_KILL" then return end
-  if src ~= UnitGUID("player") and src ~= UnitGUID("pet") then return end
-  if not touch() then return end
+-- Kills are counted from loot: the first time you loot a creature, that's a kill. (WoW Forever doesn't let
+-- addons read the combat log, so mobs you don't loot aren't counted.)
+local function noteKill(guid)
   S.kills = S.kills + 1
   notePos()
-  local id = npcID(dst)
+  local name = UnitGUID("target") == guid and UnitName("target") or nil
+  local id = npcID(guid)
   if id then
-    local m = S.mobs[id] or { name = dstName, n = 0 }
+    local m = S.mobs[id] or { name = name, n = 0 }
+    m.name = m.name or name
     m.n = m.n + 1; S.mobs[id] = m
   end
-  Farm.CheckDead(dstName)
-  FF:Fire("FF_FARM_CHANGED")
-end)
+  if name then Farm.CheckDead(name) end
+end
 
 FF:On("LOOT_OPENED", function()
   lootOpen, moneyAtLoot = true, GetMoney()
@@ -143,12 +142,9 @@ FF:On("LOOT_OPENED", function()
     local link = GetLootSlotLink(slot)
     local itemID = link and tonumber(link:match("item:(%d+)"))
     local qty = select(3, GetLootSlotInfo(slot)) or 1
-    local guid = GetLootSourceInfo and GetLootSourceInfo(slot)
-    if itemID then
-      guid = guid or "?"
-      bySource[guid] = bySource[guid] or {}
-      table.insert(bySource[guid], { itemID, qty })
-    end
+    local guid = (GetLootSourceInfo and GetLootSourceInfo(slot)) or "?"
+    bySource[guid] = bySource[guid] or {}
+    if itemID then table.insert(bySource[guid], { itemID, qty }) end
   end
   for guid, items in pairs(bySource) do
     local sig = {}
@@ -161,6 +157,7 @@ FF:On("LOOT_OPENED", function()
     else kind = "drop" end
     if kind and touch() then
       looted[guid] = sig
+      if kind == "drop" and guid:find("^Creature") then noteKill(guid) end
       if kind == "skin" then S.skins = S.skins + 1 elseif kind == "gather" then S.gathers = S.gathers + 1; notePos() end
       for _, it in ipairs(items) do addItem(it[1], it[2]) end
     end
