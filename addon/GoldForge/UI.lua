@@ -374,6 +374,20 @@ local DEAL_TIPS = {
   gap = "How much more the next seller asks than the most you'd pay. A big gap = room to resell at a profit. 'open' = nobody else is selling; '-' = not used (Patient or Vendor deals).",
 }
 for _, c in ipairs(DEAL_COLS) do c.tip = DEAL_TIPS[c.key] end
+local COLI = {}   -- column index by key
+for i, c in ipairs(DEAL_COLS) do COLI[c.key] = i end
+
+-- the row's watchlist button: puts the item on a list called "Watchlist" (made the first time)
+function UI.AddToWatchlist(d)
+  local list
+  for _, l in ipairs(FF.db.lists or {}) do if l.name == "Watchlist" then list = l end end
+  list = list or FF.Lists.Create("Watchlist")
+  if FF.Lists.Add(list.id, d.itemID) then
+    status((d.name or "The item") .. " is on your Watchlist now (Lists page).")
+  else
+    status((d.name or "The item") .. " is already on your Watchlist.")
+  end
+end
 
 local function fmtNum(v, dec) if not v then return "-" end return string.format(dec and "%.1f" or "%.0f", v) end
 -- the next sellers after your buy, each with how much dearer it is than the top price you pay
@@ -538,7 +552,7 @@ local function buildSniperPage(parent, mode)
   sep:SetPoint("TOPLEFT", 1, -56); sep:SetPoint("TOPRIGHT", -1, -56); sep:SetHeight(1)
 
   local scroll = CreateFrame("ScrollFrame", nil, live)
-  scroll:SetPoint("TOPLEFT", 1, -57); scroll:SetPoint("BOTTOMRIGHT", -1, 60)
+  scroll:SetPoint("TOPLEFT", 1, -57); scroll:SetPoint("BOTTOMRIGHT", -1, 98)
   local content = CreateFrame("Frame", nil, scroll); content:SetSize(1, 1)
   scroll:SetScrollChild(content)
   scroll:EnableMouseWheel(true)
@@ -581,6 +595,29 @@ local function buildSniperPage(parent, mode)
   prog.left = text(prog, 10, COL.muted); prog.left:SetPoint("BOTTOMLEFT", 0, 0)
   prog.right = text(prog, 10, COL.muted); prog.right:SetPoint("BOTTOMRIGHT", 0, 0)
 
+  -- totals bar for the deals shown: gold to spend, what it resells for, and the profit
+  local totals = CreateFrame("Frame", nil, live)
+  totals:SetPoint("BOTTOMLEFT", PAD, 62); totals:SetPoint("BOTTOMRIGHT", -PAD, 62); totals:SetHeight(30)
+  local TOT = {
+    { "To spend", COL.red, "Gold needed to buy every deal in the list (after your filter), except ones you've bought." },
+    { "Resell value", COL.gold, "What those items sell for at each deal's resell price, before the AH cut." },
+    { "Profit after AH cut", COL.green, "Total profit if you buy and resell everything in the list, after the AH cut and the deposits." },
+  }
+  local totCards = {}
+  for i, t in ipairs(TOT) do
+    local c = box(totals, COL.field, COL.line)
+    local accent = c:CreateTexture(nil, "ARTWORK"); accent:SetColorTexture(unpack(t[2]))
+    accent:SetPoint("TOPLEFT", 1, -1); accent:SetPoint("BOTTOMLEFT", 1, 1); accent:SetWidth(3)
+    c.label = text(c, 10, COL.muted); c.label:SetPoint("LEFT", 12, 0); c.label:SetText(t[1])
+    c.value = text(c, 13, t[2], nil, true); c.value:SetPoint("RIGHT", -10, 0)
+    explain(c, t[1], t[3])
+    totCards[i] = c
+  end
+  totals:SetScript("OnSizeChanged", function(_, w)
+    local cw = (w - 16) / 3
+    for i, c in ipairs(totCards) do c:ClearAllPoints(); c:SetPoint("TOPLEFT", (i - 1) * (cw + 8), 0); c:SetSize(cw, 30) end
+  end)
+
   -- rows (pooled); click a row to expand it
   local rows = {}
   local EXPAND_H = 68
@@ -596,6 +633,24 @@ local function buildSniperPage(parent, mode)
     local a1 = r.anim:CreateAnimation("Alpha"); a1:SetFromAlpha(0); a1:SetToAlpha(0.35); a1:SetDuration(0.15); a1:SetOrder(1)
     local a2 = r.anim:CreateAnimation("Alpha"); a2:SetFromAlpha(0.35); a2:SetToAlpha(0); a2:SetDuration(2.5); a2:SetOrder(2)
     r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(22, 22)
+    -- tinted "pill" backgrounds behind the profit and ROI numbers
+    r.pillProfit = r:CreateTexture(nil, "BACKGROUND", nil, 2); r.pillProfit:SetHeight(18)
+    r.pillRoi = r:CreateTexture(nil, "BACKGROUND", nil, 2); r.pillRoi:SetHeight(18)
+    -- watchlist and price alert buttons at the end of the item column
+    local function iconButton(tex, onClick, title, body)
+      local b = CreateFrame("Button", nil, r); b:SetSize(16, 16)
+      b.tex = b:CreateTexture(nil, "ARTWORK"); b.tex:SetAllPoints(); b.tex:SetTexture(tex); b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+      b.tex:SetAlpha(0.75)
+      b:SetScript("OnClick", onClick)
+      b:SetScript("OnEnter", function(s) s.tex:SetAlpha(1) end)
+      b:SetScript("OnLeave", function(s) s.tex:SetAlpha(0.75) end)
+      explain(b, title, body)
+      return b
+    end
+    r.watch = iconButton("Interface\\Icons\\INV_Misc_Bag_08", function() if r.deal then UI.AddToWatchlist(r.deal) end end,
+      "Add to watchlist", "Puts this item on your Watchlist (Lists page): scan it on its own or keep an eye on its price.")
+    r.bell = iconButton("Interface\\Icons\\INV_Misc_PocketWatch_01", function() if r.deal and FF.Alerts then FF.Alerts.Prefill(r.deal.itemID) end end,
+      "Price alert", "Opens Price alerts with this item filled in, so you get a warning when it's cheap.")
     r.cells = {}
     for c = 1, #DEAL_COLS do
       local fs = text(r, 12, DEAL_COLS[c].key == "profit" and COL.green or COL.text, nil, DEAL_COLS[c].key == "profit")
@@ -670,9 +725,28 @@ local function buildSniperPage(parent, mode)
       local cx = colX[c]
       fs:ClearAllPoints()
       local off = c == 1 and ICON or 0
-      fs:SetPoint("TOPLEFT", cx.x + off, 0); fs:SetSize(cx.w - 6 - off, ROW_H)
+      local endRoom = c == 1 and 44 or 0   -- room for the watchlist and alert buttons
+      fs:SetPoint("TOPLEFT", cx.x + off, 0); fs:SetSize(cx.w - 6 - off - endRoom, ROW_H)
       fs:SetText(values[c])
     end
+    local c1 = colX[1]
+    r.bell:ClearAllPoints(); r.bell:SetPoint("RIGHT", r, "TOPLEFT", c1.x + c1.w - 8, -ROW_H / 2)
+    r.watch:ClearAllPoints(); r.watch:SetPoint("RIGHT", r.bell, "LEFT", -6, 0)
+    -- colored values: profit and ROI as pills, sell % and days by how good they are
+    local function pill(tex, idx, good)
+      local cx, fs = colX[idx], r.cells[idx]
+      local w = math.min(cx.w - 2, fs:GetStringWidth() + 14)
+      tex:ClearAllPoints(); tex:SetPoint("RIGHT", r, "TOPLEFT", cx.x + cx.w - 1, -ROW_H / 2); tex:SetWidth(w)
+      local col = good and COL.green or COL.red
+      tex:SetColorTexture(col[1], col[2], col[3], 0.14)
+      fs:SetTextColor(unpack(col))
+    end
+    pill(r.pillProfit, COLI.profit, (d.profit or 0) >= 0)
+    pill(r.pillRoi, COLI.roi, (d.roi or 0) >= 0)
+    local chance = s.saleRate
+    r.cells[COLI.chance]:SetTextColor(unpack(not chance and COL.dim or chance >= 0.6 and COL.green or chance >= 0.3 and COL.gold or COL.red))
+    local dd = daysOf(d)
+    r.cells[COLI.days]:SetTextColor(unpack(not dd and COL.dim or dd <= 3 and COL.green or dd <= 10 and COL.gold or COL.red))
     -- the Gap cell: a small bar under the number (full at 100 %+)
     local g = colX[#DEAL_COLS]
     local frac = d.gap == nil and 0 or d.gap == math.huge and 1 or math.min(1, math.max(0, d.gap))
@@ -748,6 +822,13 @@ local function buildSniperPage(parent, mode)
     local list = sorted()
     local total = #(FF.Sniper.deals[mode] or {})
     count:SetText(total > 0 and (#list < total and string.format("%d of %d", #list, total) or tostring(total)) or "")
+    local spend, resell, gain = 0, 0, 0
+    for _, d in ipairs(list) do
+      if d.state ~= "bought" then
+        spend, resell, gain = spend + (d.cost or 0), resell + (d.buy or 0) * (d.sell or 0), gain + (d.profit or 0)
+      end
+    end
+    totCards[1].value:SetText(FF.Money(spend)); totCards[2].value:SetText(FF.Money(resell)); totCards[3].value:SetText(FF.Money(gain))
     local y = 0
     for i, d in ipairs(list) do
       local r = row(i)
