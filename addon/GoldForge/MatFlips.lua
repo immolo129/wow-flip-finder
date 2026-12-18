@@ -224,7 +224,17 @@ local function stepDone(my)
     Mats.state = "Done"
     local n = 0
     for _, r in ipairs(Mats.rows) do if r.verdict == "flip" then n = n + 1 end end
-    FF.Log(string.format("mat flips scan %s: %d items, %d flips", cfg().scope, #Mats.rows, n))
+    -- what each verdict counted, e.g. "small 12, noshelf 9, flip 2", and the items when there are few
+    local counts, names = {}, {}
+    for _, r in ipairs(Mats.rows) do
+      counts[r.verdict or "?"] = (counts[r.verdict or "?"] or 0) + 1
+      if #names < 15 then table.insert(names, (C_Item.GetItemNameByID(r.itemID) or r.itemID) .. "=" .. tostring(r.verdict)) end
+    end
+    local parts = {}
+    for v, c in pairs(counts) do table.insert(parts, v .. " " .. c) end
+    table.sort(parts)
+    FF.Log(string.format("mat flips scan %s: %d items, %d flips (%s)%s", cfg().scope, #Mats.rows, n, table.concat(parts, ", "),
+      #Mats.rows <= 15 and (": " .. table.concat(names, ", ")) or ""))
   end
   changed()
 end
