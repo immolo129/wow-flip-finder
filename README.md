@@ -172,7 +172,12 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   in on it), how much it changed this week, a 30-day gold chart, what the sellable items in your bags and bank
   are worth at TSM prices (the bank is counted when you open it), last week's auction sales, and shortcuts to
   your best sniper deals, investment buys and farm. It only reads; it never buys, posts or cancels.
-- **Tooltips:** realm value, lowest buyout, region value, region sold value, daily sold and sell chance.
+- **Value (price source, Rules page):** what deals, posting, mat flips and the Dashboard measure against. The default
+  **Realistic value** is the lowest of TSM's realm market value, the realm's 60-day price and 1.5 x the region's
+  average sale price. TSM's realm market value comes from listings, so a few overpriced listings can make it many
+  times what anyone pays (one item showed 8.72g but sells for 0.02g; about 1 item in 4 has a realm value over twice
+  its region sale price). Realm, Safe, Region and Region sold value can still be picked.
+- **Tooltips:** realistic value, realm value, lowest buyout, region value, region sold value, daily sold and sell chance.
 - **Sniper** (opens next to the auction house, or `/gf`): pick a group (reagents & materials, consumables,
   recipes, gear, …) and press **Scan**. It finds listings below *Max % of value* that pass the sales filter
   (daily sold or sell chance), then checks each one's full price list for a **resell gap**: the cheap listings

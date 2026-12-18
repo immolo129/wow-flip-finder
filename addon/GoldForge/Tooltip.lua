@@ -57,6 +57,7 @@ local function addLines(tooltip, itemID)
   local gold = "|cffe9c25a"
   tooltip:AddLine(" ")
   tooltip:AddLine(gold .. "Gold Forge|r")
+  if s.realistic then tooltip:AddDoubleLine("Realistic value", FF.Money(s.realistic), 1, 1, 1, 0.91, 0.69, 0.23) end
   if s.realm then tooltip:AddDoubleLine("Realm value", FF.Money(s.realm), 1, 1, 1) end
   if s.minBuyout then tooltip:AddDoubleLine("Lowest buyout", FF.Money(s.minBuyout), 1, 1, 1) end
   if s.region then tooltip:AddDoubleLine("Region value", FF.Money(s.region), 1, 1, 1) end

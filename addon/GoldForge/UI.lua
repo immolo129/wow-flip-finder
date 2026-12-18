@@ -935,17 +935,24 @@ local function buildRulesPage(parent)
         explain(rs, "Resell mode",
           "Fast: only deals with a price jump above the cheap listings; you resell right away, just under the next seller.\n\n"
           .. "Patient: no price jump needed. Buys listings below your Max % of value, up to a few days of sales (Max days to sell, or 3), "
-          .. "and you resell at the normal price over those days. Finds far more deals in busy markets; use the Safe value price source with it.")
+          .. "and you resell at the normal price over those days. Finds far more deals in busy markets; use the Realistic or Safe value price source with it.")
         table.insert(toggles, rs)
       end
     end
   end
   local src = dropdown(page, 230,
-    function() return { { text = "Value: Realm value", value = "realm" }, { text = "Value: Safe value (lower of market and 60-day)", value = "safe" },
+    function() return { { text = "Value: Realistic (recommended)", value = "realistic" }, { text = "Value: Realm value", value = "realm" },
+      { text = "Value: Safe value (lower of market and 60-day)", value = "safe" },
       { text = "Value: Region value", value = "region" }, { text = "Value: Region sold value", value = "sale" } } end,
     function() return "Value: " .. FF.SourceNames[FF.db.sniper.priceSource] end, nil,
     function(v) FF.db.sniper.priceSource = v end)
   src:SetPoint("TOPRIGHT", -20, -18)
+  explain(src, "Value",
+    "The price deals, posting and the Dashboard are measured against.\n\n"
+    .. "Realistic (recommended): the lowest of the realm value, the realm's 60-day price and 1.5 x what it actually "
+    .. "sells for in the region. Stops a few overpriced listings from making an item look worth far more than anyone pays.\n\n"
+    .. "Realm value: TSM's market value on your auction house, from listings. Safe value: lower of the realm value and "
+    .. "the 60-day price. Region value / Region sold value: the averages over all Forever auction houses.")
   sub:SetPoint("RIGHT", src, "LEFT", -16, 0)
   table.insert(toggles, src)
 

@@ -15,7 +15,7 @@ local SOURCES = {
   vendorBuy = "VendorBuy",           -- what a vendor charges, for items vendors sell (crafting reagents)
 }
 FF.SourceKeys = { "realm", "minBuyout", "historical", "region", "sale", "saleRate", "soldPerDay", "numAuctions" }
-FF.SourceNames = { realm = "Realm value", region = "Region value", sale = "Region sold value", safe = "Safe value" }
+FF.SourceNames = { realistic = "Realistic value", realm = "Realm value", region = "Region value", sale = "Region sold value", safe = "Safe value" }
 
 function FF.HasTSM()
   return type(TSM_API) == "table" and type(TSM_API.GetCustomPriceValue) == "function"
@@ -34,6 +34,8 @@ local function asFraction(v)
   if v > 1 then v = v / 1000 end
   return v
 end
+
+FF.SALE_ROOM = 1.5   -- a realm may sell a bit dearer than the region average, but not 4x
 
 -- Everything we know about an item, cached briefly (tooltips ask many times a second).
 local cache, cacheTime = {}, 0
@@ -55,6 +57,15 @@ function FF.Stats(itemID)
     }
     -- safe value: the lower of the market value and the 60-day price, so a recent spike doesn't make deals look better
     s.safe = (s.realm and s.historical) and math.min(s.realm, s.historical) or s.realm
+    -- realistic value: the lowest of the realm market value, the realm's 60-day price and SALE_ROOM x what
+    -- it actually sells for in the region. TSM's realm market value comes from listings, so a few
+    -- overpriced listings can put it at many times what anyone pays (seen: 8.72g for an item that sells
+    -- for 0.02g; 1 item in 4 has a realm value over twice its region sale price).
+    local low
+    for _, v in ipairs({ s.realm or false, s.historical or false, s.sale and s.sale * FF.SALE_ROOM or false }) do
+      if v and (not low or v < low) then low = v end
+    end
+    s.realistic = low
     cache[itemID] = s
   end
   return s
@@ -64,8 +75,17 @@ end
 function FF.Value(itemID)
   local s = FF.Stats(itemID)
   local pick = FF.db.sniper.priceSource
-  return s[pick] or s.realm or s.region or s.sale
+  return s[pick] or s.realistic or s.realm or s.region or s.sale
 end
+
+-- The realistic value became the default price source (0.17.0). Players still on the old default
+-- (realm value) move to it once; a source picked on purpose afterwards stays.
+FF:On("FF_READY", function()
+  if not FF.db.valueV2 then
+    if FF.db.sniper.priceSource == "realm" then FF.db.sniper.priceSource = "realistic" end
+    FF.db.valueV2 = true
+  end
+end)
 
 -- Does the item pass the sales filter? (daily sold or sell chance, as chosen)
 function FF.PassesSales(itemID, cfg)

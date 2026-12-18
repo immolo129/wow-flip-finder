@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.16.5"
+FF.version = "0.17.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -11,7 +11,7 @@ local DEFAULTS = {
   alerts = { sound = true, flash = true },   -- new deal: sound, row flash, taskbar flash     -- Gold Forge takes the place of Blizzard's auction house window
   sniper = {
     group = "materials",
-    priceSource = "realm",  -- realm = DBMarket, region = DBRegionMarketAvg, sale = DBRegionSaleAvg, safe = lower of DBMarket and DBHistorical
+    priceSource = "realistic",  -- realistic = lowest of realm, 60-day and 1.5 x region sale; realm = DBMarket, region = DBRegionMarketAvg, sale = DBRegionSaleAvg, safe = lower of DBMarket and DBHistorical
     maxDays = 0,            -- skip deals that take longer than this many days to resell (0 = off)
     resell = "fast",        -- "fast" = just under the next seller (needs a price jump); "patient" = normal price over days
     maxPct = 90,            -- only listings below this % of the value
