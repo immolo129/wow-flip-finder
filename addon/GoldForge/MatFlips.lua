@@ -40,7 +40,23 @@ Mats.Presets = {
     2589, 2592, 4306, 4338, 14047, 14256, 14342,   -- Linen, Wool, Silk, Mageweave Cloth, Runecloth, Felcloth, Mooncloth
     2996, 2997, 4305, 4339, 14048,                 -- Bolt of Linen, Woolen, Silk, Mageweave, Runecloth
   } },
+  { key = "herbs", name = "Herbs", items = {
+    2447, 765, 2449, 785, 2450, 3820, 2453, 3355, 3369, 3356, 3357, 3818, 3821, 3358, 3819, 4625, 8831, 8836,
+    8838, 8839, 8845, 8846, 13464, 13463, 13465, 13466, 13467, 13468,
+  } },
+  { key = "ore", name = "Ore, bars & stone", items = {
+    2770, 2771, 2772, 3858, 10620, 2775, 2776, 7911, 11370, 2840, 3576, 2841, 3575, 3859, 3860, 12359, 2842,
+    3577, 6037, 12360, 11371, 2835, 2836, 2838, 7912, 12365,
+  } },
+  { key = "ench", name = "Enchanting", items = {
+    10940, 11083, 11137, 11176, 16204, 10938, 10939, 10998, 11082, 11134, 11135, 11174, 11175, 16202, 16203,
+    10978, 11084, 11138, 11139, 11177, 11178, 14343, 14344, 20725,
+  } },
+  { key = "elem", name = "Elementals", items = {
+    7067, 7068, 7069, 7070, 7076, 7078, 7082, 7080, 12808, 12803, 7077, 7079, 7081, 7075, 7972, 12363, 12811,
+  } },
 }
+-- "All groups": every item of the groups above once
 -- the names of the preset items (as on Wowhead's Forever database), so typing a name works even
 -- before the game has loaded the item
 Mats.KnownNames = {
@@ -51,9 +67,46 @@ Mats.KnownNames = {
   [2589] = "Linen Cloth", [2592] = "Wool Cloth", [4306] = "Silk Cloth", [4338] = "Mageweave Cloth",
   [14047] = "Runecloth", [14256] = "Felcloth", [14342] = "Mooncloth", [2996] = "Bolt of Linen Cloth",
   [2997] = "Bolt of Woolen Cloth", [4305] = "Bolt of Silk Cloth", [4339] = "Bolt of Mageweave", [14048] = "Bolt of Runecloth",
+  [2447] = "Peacebloom", [765] = "Silverleaf", [2449] = "Earthroot", [785] = "Mageroyal", [2450] = "Briarthorn",
+  [3820] = "Stranglekelp", [2453] = "Bruiseweed", [3355] = "Wild Steelbloom", [3369] = "Grave Moss",
+  [3356] = "Kingsblood", [3357] = "Liferoot", [3818] = "Fadeleaf", [3821] = "Goldthorn",
+  [3358] = "Khadgar's Whisker", [3819] = "Wintersbite", [4625] = "Firebloom", [8831] = "Purple Lotus",
+  [8836] = "Arthas' Tears", [8838] = "Sungrass", [8839] = "Blindweed", [8845] = "Ghost Mushroom",
+  [8846] = "Gromsblood", [13464] = "Golden Sansam", [13463] = "Dreamfoil", [13465] = "Mountain Silversage",
+  [13466] = "Plaguebloom", [13467] = "Icecap", [13468] = "Black Lotus",
+  [2770] = "Copper Ore", [2771] = "Tin Ore", [2772] = "Iron Ore", [3858] = "Mithril Ore", [10620] = "Thorium Ore",
+  [2775] = "Silver Ore", [2776] = "Gold Ore", [7911] = "Truesilver Ore", [11370] = "Dark Iron Ore",
+  [2840] = "Copper Bar", [3576] = "Tin Bar", [2841] = "Bronze Bar", [3575] = "Iron Bar", [3859] = "Steel Bar",
+  [3860] = "Mithril Bar", [12359] = "Thorium Bar", [2842] = "Silver Bar", [3577] = "Gold Bar",
+  [6037] = "Truesilver Bar", [12360] = "Arcanite Bar", [11371] = "Dark Iron Bar", [2835] = "Rough Stone",
+  [2836] = "Coarse Stone", [2838] = "Heavy Stone", [7912] = "Solid Stone", [12365] = "Dense Stone",
+  [10940] = "Strange Dust", [11083] = "Soul Dust", [11137] = "Vision Dust", [11176] = "Dream Dust",
+  [16204] = "Illusion Dust", [10938] = "Lesser Magic Essence", [10939] = "Greater Magic Essence",
+  [10998] = "Lesser Astral Essence", [11082] = "Greater Astral Essence", [11134] = "Lesser Mystic Essence",
+  [11135] = "Greater Mystic Essence", [11174] = "Lesser Nether Essence", [11175] = "Greater Nether Essence",
+  [16202] = "Lesser Eternal Essence", [16203] = "Greater Eternal Essence", [10978] = "Small Glimmering Shard",
+  [11084] = "Large Glimmering Shard", [11138] = "Small Glowing Shard", [11139] = "Large Glowing Shard",
+  [11177] = "Small Radiant Shard", [11178] = "Large Radiant Shard", [14343] = "Small Brilliant Shard",
+  [14344] = "Large Brilliant Shard", [20725] = "Nexus Crystal",
+  [7067] = "Elemental Earth", [7068] = "Elemental Fire", [7069] = "Elemental Air", [7070] = "Elemental Water",
+  [7076] = "Essence of Earth", [7078] = "Essence of Fire", [7082] = "Essence of Air", [7080] = "Essence of Water",
+  [12808] = "Essence of Undeath", [12803] = "Living Essence", [7077] = "Heart of Fire", [7079] = "Globe of Water",
+  [7081] = "Breath of Wind", [7075] = "Core of Earth", [7972] = "Ichor of Undeath", [12363] = "Arcane Crystal",
+  [12811] = "Righteous Orb",
 }
 
+local allGroups
 function Mats.Preset(key)
+  if key == "all" then
+    if not allGroups then
+      local items, seen = {}, {}
+      for _, p in ipairs(Mats.Presets) do
+        for _, id in ipairs(p.items) do if not seen[id] then seen[id] = true; table.insert(items, id) end end
+      end
+      allGroups = { key = "all", name = "All groups", items = items }
+    end
+    return allGroups
+  end
   for _, p in ipairs(Mats.Presets) do if p.key == key then return p end end
 end
 
@@ -63,6 +116,7 @@ function Mats.Scopes()
   for _, p in ipairs(Mats.Presets) do
     table.insert(out, { text = p.name .. " (" .. #p.items .. ")", value = "preset:" .. p.key })
   end
+  table.insert(out, { text = "All groups (" .. #Mats.Preset("all").items .. ")", value = "preset:all" })
   for _, l in ipairs(FF.db.lists or {}) do
     table.insert(out, { text = "List: " .. l.name .. " (" .. FF.Lists.Count(l) .. ")", value = "list:" .. l.id })
   end
@@ -308,6 +362,13 @@ function Mats.Scan()
     priceRows(my)
   end)
 end
+
+FF:On("FF_READY", function()
+  if not FF.db.mats.top100 then
+    if FF.db.mats.topN == 40 then FF.db.mats.topN = 100 end
+    FF.db.mats.top100 = true
+  end
+end)
 
 function Mats.Stop(why) runID = runID + 1; Mats.state = why or "Stopped"; changed() end
 

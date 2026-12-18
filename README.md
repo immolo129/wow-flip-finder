@@ -194,8 +194,10 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   price x 0.95 after the 5% AH cut (x 0.85 at Blackwater); the deposit is subtracted too. *Flip* rows pass your
   *Min profit*, *Min ROI %*, *Budget* and *Max days* (of region sales). Buy is one click, then Confirm. Collect
   the mail and post on the **Post** page, which posts one step under the cheapest other listing: the shelf.
-  Besides *Most traded materials* you can scan **Leather & hides** (15 leathers and hides, Light Leather to Core
-  Leather) or **Cloth & bolts** (Linen to Mooncloth and their bolts).
+  *Most traded materials* checks the top 100 (*Top materials*). Ready-made groups: **Leather & hides** (15),
+  **Cloth & bolts** (12), **Herbs** (28, Peacebloom to Black Lotus), **Ore, bars & stone** (26), **Enchanting** (24 dusts,
+  essences and shards) and **Elementals** (17), or **All groups** (122) in one scan. Item IDs checked against Wowhead's
+  Forever database. A scan asks the AH about one item at a time, so 100+ items take a minute or two.
   **My mats** is your own list for this page. Add items with the box at the top: type a name or item ID and press
   Enter or **Add**, or click the box and shift-click an item, or drag an item onto the box or **Add**. The page then
   shows My mats with the new item (checked straight away when the AH is open). **+** on a row adds it without

@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.17.0"
+FF.version = "0.18.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -81,7 +81,7 @@ local DEFAULTS = {
   invest = { scope = "theme:tier", minDiscount = 20, maxBuyPct = 85, minSold = 5, budget = 5000000, holdDays = 1,
              risenPct = 20, onlyBuys = false },
   -- Simple mat flips: buy under the shelf, post just under it
-  mats = { scope = "top", topN = 40, shelfPct = 15, shelfMin = 20, minProfit = 10000, minRoi = 10,
+  mats = { scope = "top", topN = 100, shelfPct = 15, shelfMin = 20, minProfit = 10000, minRoi = 10,
            budget = 10000000, maxDays = 1, onlyFlips = false,
            items = {},      -- My mats: itemID -> true
            hidden = {} },   -- hidden from Most traded materials: itemID -> true
