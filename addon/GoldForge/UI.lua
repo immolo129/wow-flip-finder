@@ -997,6 +997,8 @@ end
 
 -- ---------- main window ----------
 local NAV = {
+  { key = "dashboard", name = "Dashboard", icon = "Interface\\Icons\\INV_Misc_Coin_04" },
+  { sep = true },
   { key = "commodity", name = "Commodity Sniper", icon = "Interface\\Icons\\INV_Misc_Herb_07" },
   { key = "items", name = "Item Sniper", icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "vendor", name = "Vendor Sniper", icon = "Interface\\Icons\\INV_Misc_Coin_01" },

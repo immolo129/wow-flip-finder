@@ -168,6 +168,10 @@ A private flipping addon for WoW: Forever, in `addon/GoldForge`. It uses **Trade
 sales data (keep TSM and its desktop app running), so it needs no other setup.
 
 - **Install / update:** double-click `install-addon.bat`, then `/reload` in game.
+- **Dashboard** (top of the menu): the gold of all your characters together (each counts once you've logged
+  in on it), how much it changed this week, a 30-day gold chart, what the sellable items in your bags and bank
+  are worth at TSM prices (the bank is counted when you open it), last week's auction sales, and shortcuts to
+  your best sniper deals, investment buys and farm. It only reads; it never buys, posts or cancels.
 - **Tooltips:** realm value, lowest buyout, region value, region sold value, daily sold and sell chance.
 - **Sniper** (opens next to the auction house, or `/gf`): pick a group (reagents & materials, consumables,
   recipes, gear, …) and press **Scan**. It finds listings below *Max % of value* that pass the sales filter
