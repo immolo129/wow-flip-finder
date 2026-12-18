@@ -41,6 +41,18 @@ Mats.Presets = {
     2996, 2997, 4305, 4339, 14048,                 -- Bolt of Linen, Woolen, Silk, Mageweave, Runecloth
   } },
 }
+-- the names of the preset items (as on Wowhead's Forever database), so typing a name works even
+-- before the game has loaded the item
+Mats.KnownNames = {
+  [2934] = "Ruined Leather Scraps", [2318] = "Light Leather", [2319] = "Medium Leather", [4234] = "Heavy Leather",
+  [4304] = "Thick Leather", [8170] = "Rugged Leather", [783] = "Light Hide", [4232] = "Medium Hide",
+  [4235] = "Heavy Hide", [8169] = "Thick Hide", [8171] = "Rugged Hide", [15407] = "Cured Rugged Hide",
+  [15417] = "Devilsaur Leather", [12810] = "Enchanted Leather", [17012] = "Core Leather",
+  [2589] = "Linen Cloth", [2592] = "Wool Cloth", [4306] = "Silk Cloth", [4338] = "Mageweave Cloth",
+  [14047] = "Runecloth", [14256] = "Felcloth", [14342] = "Mooncloth", [2996] = "Bolt of Linen Cloth",
+  [2997] = "Bolt of Woolen Cloth", [4305] = "Bolt of Silk Cloth", [4339] = "Bolt of Mageweave", [14048] = "Bolt of Runecloth",
+}
+
 function Mats.Preset(key)
   for _, p in ipairs(Mats.Presets) do if p.key == key then return p end end
 end
@@ -295,18 +307,65 @@ local function dropRow(id)
   end
 end
 
--- An item from what was typed, dropped or shift-clicked: an item link, "item:123", an item ID, or
--- an item name the game already knows (seen this session, e.g. in your bags or on the AH).
+-- Find an item by its name (any capitals). Looks in what Gold Forge knows first: the preset names,
+-- My mats, the rows on screen, your bags and your price history. Then the game's own lookups, which
+-- only work for items the game has already loaded. If the text is part of exactly one known item's
+-- name ("heavy leath"), that item is used.
+local function bagItemIDs()
+  local out = {}
+  local last = NUM_TOTAL_EQUIPPED_BAG_SLOTS or ((NUM_BAG_SLOTS or 4) + (NUM_REAGENTBAG_SLOTS or 1))
+  for bag = 0, last do
+    local okN, n = pcall(C_Container.GetContainerNumSlots, bag)
+    for slot = 1, (okN and n or 0) do
+      local ok, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+      if ok and info and info.itemID then out[info.itemID] = true end
+    end
+  end
+  return out
+end
+function Mats.FindByName(text)
+  local want = strtrim(text):lower()
+  if want == "" then return nil end
+  local known = {}   -- itemID -> name
+  for id, name in pairs(Mats.KnownNames) do known[id] = name end
+  local function learn(id)
+    if id and not known[id] then known[id] = C_Item.GetItemNameByID(id) end
+  end
+  for id in pairs(mine()) do learn(id) end
+  for _, r in ipairs(Mats.rows) do learn(r.itemID) end
+  if C_Container and C_Container.GetContainerItemInfo then for id in pairs(bagItemIDs()) do learn(id) end end
+  for id in pairs(FF.db.history or {}) do learn(id) end
+  local partial, partials = nil, 0
+  for id, name in pairs(known) do
+    local n = name:lower()
+    if n == want then return id end
+    if n:find(want, 1, true) then partial, partials = id, partials + 1 end
+  end
+  -- the game's lookups by name
+  for _, f in ipairs({ C_Item.GetItemInfoInstant or false, GetItemInfoInstant or false }) do
+    if f then
+      local ok, id = pcall(f, strtrim(text))
+      if ok and type(id) == "number" then return id end
+    end
+  end
+  for _, f in ipairs({ C_Item.GetItemInfo or false, GetItemInfo or false }) do
+    if f then
+      local ok, _, link = pcall(f, strtrim(text))
+      local id = ok and type(link) == "string" and tonumber(link:match("item:(%d+)"))
+      if id then return id end
+    end
+  end
+  if partials == 1 then return partial end
+  return nil, partials
+end
+
+-- An item from what was typed, dropped or shift-clicked: an item link, "item:123", an item ID, or a name.
 function Mats.ParseItem(s)
   if type(s) == "number" then return s end
   if type(s) ~= "string" or strtrim(s) == "" then return nil end
   local id = FF.Lists.ParseItem(s)
   if id then return id end
-  if C_Item.GetItemInfoInstant then
-    local ok, found = pcall(C_Item.GetItemInfoInstant, strtrim(s))
-    if ok and type(found) == "number" then return found end
-  end
-  return nil
+  return Mats.FindByName(s)
 end
 
 -- switch the page to a scope; a running scan of the old one stops
@@ -349,7 +408,7 @@ end
 -- Add to My mats and show My mats, so you see the item appear (stay = true: keep the page as it is,
 -- for the + on a row of Most traded). -> true, or false and the reason.
 function Mats.Add(id, stay)
-  if not id then return false, "That isn't an item. Shift-click an item, drag it onto Add, or type its name or ID." end
+  if not id then return false, "Gold Forge doesn't know an item by that name yet. Shift-click or drag the item, or type its item ID (on Wowhead)." end
   local stack = select(8, C_Item.GetItemInfo(id))
   if stack and stack <= 1 then return false, "Only stackable materials can be flipped here (single items aren't commodities)." end
   local name = C_Item.GetItemNameByID(id) or ("Item " .. id)
@@ -427,6 +486,10 @@ FF.UI.RegisterPage("mats", function(parent)
   local addBtn
   local add = K.input(card, 190, "Item name, ID or shift-click")
   local function addFrom(s, source)
+    if type(s) == "string" and strtrim(s) == "" then
+      K.status("Type an item name or ID first, or shift-click or drag an item.")
+      return
+    end
     local id = Mats.ParseItem(s)
     local ok, why = Mats.Add(id)
     FF.Log(string.format("mats add (%s): %s -> %s: %s", source, tostring(s), tostring(id), ok and "added" or tostring(why)))
