@@ -29,9 +29,28 @@ end
 function Mats.IsMine(id) return mine()[id] == true end
 function Mats.HiddenCount() return count(hidden()) end
 
+-- ready-made groups. Item IDs checked against Wowhead's Forever database on 18 Dec 2026.
+Mats.Presets = {
+  { key = "leather", name = "Leather & hides", items = {
+    2934, 2318, 2319, 4234, 4304, 8170,     -- Ruined Leather Scraps, Light, Medium, Heavy, Thick, Rugged Leather
+    783, 4232, 4235, 8169, 8171,            -- Light, Medium, Heavy, Thick, Rugged Hide
+    15407, 15417, 12810, 17012,             -- Cured Rugged Hide, Devilsaur Leather, Enchanted Leather, Core Leather
+  } },
+  { key = "cloth", name = "Cloth & bolts", items = {
+    2589, 2592, 4306, 4338, 14047, 14256, 14342,   -- Linen, Wool, Silk, Mageweave Cloth, Runecloth, Felcloth, Mooncloth
+    2996, 2997, 4305, 4339, 14048,                 -- Bolt of Linen, Woolen, Silk, Mageweave, Runecloth
+  } },
+}
+function Mats.Preset(key)
+  for _, p in ipairs(Mats.Presets) do if p.key == key then return p end end
+end
+
 function Mats.Scopes()
   local out = { { text = "Most traded materials", value = "top" },
                 { text = "My mats (" .. count(mine()) .. ")", value = "mine" } }
+  for _, p in ipairs(Mats.Presets) do
+    table.insert(out, { text = p.name .. " (" .. #p.items .. ")", value = "preset:" .. p.key })
+  end
   for _, l in ipairs(FF.db.lists or {}) do
     table.insert(out, { text = "List: " .. l.name .. " (" .. FF.Lists.Count(l) .. ")", value = "list:" .. l.id })
   end
@@ -223,6 +242,12 @@ function Mats.Scan()
   runID = runID + 1
   local my, scope = runID, cfg().scope
   Mats.rows, Mats.done, Mats.total = {}, 0, 0
+  local preset = Mats.Preset(scope:match("^preset:(%a+)$") or "")
+  if preset then
+    for _, id in ipairs(preset.items) do table.insert(Mats.rows, newRow(id)) end
+    priceRows(my)
+    return
+  end
   if scope == "mine" then
     for _, id in ipairs(Mats.MyItems()) do table.insert(Mats.rows, newRow(id)) end
     if #Mats.rows == 0 then FF.Kit.status("My mats is empty: add items with the box at the top.") end
@@ -270,29 +295,75 @@ local function dropRow(id)
   end
 end
 
--- Add to My mats. -> true, or false and the reason. When My mats is shown and the auction house is
--- open, the new item is checked right away (one price query, through the polite scan queue).
-function Mats.Add(id)
-  if not id then return false, "That isn't an item. Shift-click an item, drag it here, or type its ID." end
+-- An item from what was typed, dropped or shift-clicked: an item link, "item:123", an item ID, or
+-- an item name the game already knows (seen this session, e.g. in your bags or on the AH).
+function Mats.ParseItem(s)
+  if type(s) == "number" then return s end
+  if type(s) ~= "string" or strtrim(s) == "" then return nil end
+  local id = FF.Lists.ParseItem(s)
+  if id then return id end
+  if C_Item.GetItemInfoInstant then
+    local ok, found = pcall(C_Item.GetItemInfoInstant, strtrim(s))
+    if ok and type(found) == "number" then return found end
+  end
+  return nil
+end
+
+-- switch the page to a scope; a running scan of the old one stops
+function Mats.SetScope(v)
+  if v == cfg().scope then return end
+  runID = runID + 1
+  cfg().scope = v
+  Mats.rows, Mats.state, Mats.done, Mats.total = {}, "Idle", 0, 0
+  if v == "mine" then Mats.ShowMine() end
+  changed()
+end
+
+-- show My mats: every item of the list gets a row right away (checked when you press Scan)
+function Mats.ShowMine()
+  if cfg().scope ~= "mine" then return Mats.SetScope("mine") end
+  local have = {}
+  for _, r in ipairs(Mats.rows) do have[r.itemID] = true end
+  for _, id in ipairs(Mats.MyItems()) do
+    if not have[id] then
+      local r = newRow(id)
+      r.verdict, r.why = "new", "Press Scan at the auction house to check it."
+      table.insert(Mats.rows, r)
+    end
+  end
+end
+
+-- check one row now (one price query through the polite scan queue), if the auction house is open
+local function checkRow(row)
+  if not (AuctionHouseFrame and AuctionHouseFrame:IsShown() and FF.HasTSM()) then return end
+  row.verdict, row.why = "checking", nil
+  local my = runID
+  FF.Scan.Commodity(row.itemID, function(ladder)
+    if my ~= runID then return end
+    if ladder then Mats.Evaluate(row, ladder)
+    else row.verdict, row.why = "noanswer", "The auction house didn't answer for this item. Scan again." end
+    changed()
+  end)
+end
+
+-- Add to My mats and show My mats, so you see the item appear (stay = true: keep the page as it is,
+-- for the + on a row of Most traded). -> true, or false and the reason.
+function Mats.Add(id, stay)
+  if not id then return false, "That isn't an item. Shift-click an item, drag it onto Add, or type its name or ID." end
   local stack = select(8, C_Item.GetItemInfo(id))
   if stack and stack <= 1 then return false, "Only stackable materials can be flipped here (single items aren't commodities)." end
-  if mine()[id] then return false, (C_Item.GetItemNameByID(id) or ("Item " .. id)) .. " is already in My mats." end
+  local name = C_Item.GetItemNameByID(id) or ("Item " .. id)
+  if mine()[id] then
+    if not stay then Mats.ShowMine(); changed() end
+    return false, name .. " is already in My mats."
+  end
   mine()[id] = true
   hidden()[id] = nil
   if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-  if cfg().scope == "mine" then
-    local row = newRow(id)
-    table.insert(Mats.rows, row)
-    if AuctionHouseFrame and AuctionHouseFrame:IsShown() and FF.HasTSM() then
-      local my = runID
-      FF.Scan.Commodity(id, function(ladder)
-        if my ~= runID then return end
-        if ladder then Mats.Evaluate(row, ladder)
-        else row.verdict, row.why = "noanswer", "The auction house didn't answer for this item. Scan again." end
-        changed()
-      end)
-    else
-      row.verdict, row.why = "new", "Press Scan at the auction house to check it."
+  if not stay or cfg().scope == "mine" then
+    Mats.ShowMine()
+    for _, r in ipairs(Mats.rows) do
+      if r.itemID == id and r.verdict == "new" then checkRow(r) end
     end
   end
   changed()
@@ -341,7 +412,7 @@ FF.UI.RegisterPage("mats", function(parent)
   local card = box(page, COL.card, COL.line)
   card:SetPoint("TOPLEFT", 20, -62); card:SetPoint("RIGHT", -20, 0); card:SetHeight(54)
   local scope = K.dropdown(card, 230, Mats.Scopes, function() return Mats.ScopeName(cfg().scope) end, nil,
-    function(v) cfg().scope = v; Mats.rows = {}; Mats.state = "Idle"; page:Refresh() end)
+    function(v) Mats.SetScope(v); page:Refresh() end)
   scope:SetPoint("LEFT", 14, 0)
   local go = button(card, "Scan", 96, 28, "primary", function()
     if busy() then Mats.Stop() else Mats.Scan() end
@@ -351,30 +422,52 @@ FF.UI.RegisterPage("mats", function(parent)
   only:SetPoint("LEFT", go, "RIGHT", 16, 0)
   local prog = text(page, 11, COL.muted); prog:SetPoint("TOPRIGHT", -20, -22); prog:SetJustifyH("RIGHT")
 
-  -- add to My mats: shift-click or drag an item onto the box, or type its item ID and press Enter
-  local add = K.input(card, 250, "Add to My mats: shift-click, drag or ID")
-  add:SetPoint("RIGHT", -14, 0)
-  local function addFrom(s)
-    local id = FF.Lists.ParseItem(s)
+  -- add to My mats: type a name or ID (Enter or Add), shift-click an item while the box is active,
+  -- or drag an item onto the box or the Add button. Every attempt is written to the log (/gf log).
+  local addBtn
+  local add = K.input(card, 190, "Item name, ID or shift-click")
+  local function addFrom(s, source)
+    local id = Mats.ParseItem(s)
     local ok, why = Mats.Add(id)
+    FF.Log(string.format("mats add (%s): %s -> %s: %s", source, tostring(s), tostring(id), ok and "added" or tostring(why)))
     if ok then K.status("Added " .. (C_Item.GetItemNameByID(id) or ("item " .. id)) .. " to My mats.") else K.status(why) end
     add:SetText("")
     page:Refresh()
   end
-  add:SetScript("OnEnterPressed", function(s) addFrom(s:GetText()); s:ClearFocus() end)
-  local function dropped()
+  local function cursorItem()
     local kind, itemID = GetCursorInfo()
-    if kind == "item" then ClearCursor(); addFrom(tostring(itemID)) end
+    if kind == "item" and itemID then ClearCursor(); return itemID end
   end
-  add:SetScript("OnReceiveDrag", dropped)
-  add:SetScript("OnMouseDown", function() if GetCursorInfo() == "item" then dropped() end end)
-  if ChatEdit_InsertLink then
-    hooksecurefunc("ChatEdit_InsertLink", function(link)
-      if add:HasFocus() and link and link:find("item:") then addFrom(link) end
-    end)
+  addBtn = button(card, "Add", 56, 26, "primary", function()
+    local id = cursorItem()
+    if id then addFrom(id, "drop") else addFrom(add:GetText(), "typed") end
+  end)
+  addBtn:SetPoint("RIGHT", -14, 0)
+  addBtn:SetScript("OnReceiveDrag", function() local id = cursorItem(); if id then addFrom(id, "drop") end end)
+  K.explain(addBtn, "Add to My mats", "Adds what you typed in the box. You can also drop an item from your bags on this button.")
+  add:SetPoint("RIGHT", addBtn, "LEFT", -6, 0)
+  add:SetScript("OnEnterPressed", function(s) addFrom(s:GetText(), "typed"); s:ClearFocus() end)
+  add:SetScript("OnReceiveDrag", function() local id = cursorItem(); if id then addFrom(id, "drop") end end)
+  add:SetScript("OnMouseDown", function() local id = cursorItem(); if id then addFrom(id, "drop") end end)
+  -- shift-click: the game passes the link to one of these, depending on the client; the same click can
+  -- reach two of them, so the same item within half a second counts once
+  local last, lastAt = nil, 0
+  local function shiftClicked(link)
+    if type(link) ~= "string" or not link:find("item:") then return end
+    if not (page:IsVisible() and add:HasFocus()) then return end
+    local id = Mats.ParseItem(link)
+    if id == last and GetTime() - lastAt < 0.5 then return end
+    last, lastAt = id, GetTime()
+    addFrom(link, "shift-click")
   end
-  K.explain(add, "Add to My mats", "Click the box, then shift-click an item in your bags or the auction house. "
-    .. "You can also drag an item onto it, or type an item ID and press Enter. Pick \"My mats\" in the list on the left to scan only those.")
+  if ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink", shiftClicked) end
+  if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil, "InsertLink", shiftClicked) end
+  if HandleModifiedItemClick then
+    hooksecurefunc("HandleModifiedItemClick", function(link) if IsShiftKeyDown() then shiftClicked(link) end end)
+  end
+  K.explain(add, "Add to My mats", "Type an item name or ID and press Enter (or Add). Or click this box, then "
+    .. "shift-click an item in your bags or on the auction house. You can also drag an item onto it. "
+    .. "The page then shows My mats with the new item.")
 
   -- how it works
   local banner = box(page, COL.card, COL.line)
@@ -526,7 +619,7 @@ FF.UI.RegisterPage("mats", function(parent)
     r.plus = button(r, "+", 24, 22, "ghost", function()
       local d = r.data
       if not d then return end
-      local ok, why = Mats.Add(d.itemID)
+      local ok, why = Mats.Add(d.itemID, true)
       K.status(ok and ("Added " .. (FF.UI.ItemName(d) or "it") .. " to My mats.") or why)
       page:Refresh()
     end)
@@ -612,6 +705,7 @@ FF.UI.RegisterPage("mats", function(parent)
       r.buy:SetLabel(label); r.buy:SetStyle(style)
       r.buy:SetShown(d.verdict == "flip" or d.state ~= nil)
       r.plus:SetShown(cfg().scope ~= "mine" and not Mats.IsMine(d.itemID))
+      r.drop:SetShown(cfg().scope == "top" or cfg().scope == "mine")
       local open = expanded[d.itemID]
       r.detail:SetShown(open)
       local h = K.ROW_H

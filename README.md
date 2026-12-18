@@ -189,9 +189,13 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   price x 0.95 after the 5% AH cut (x 0.85 at Blackwater); the deposit is subtracted too. *Flip* rows pass your
   *Min profit*, *Min ROI %*, *Budget* and *Max days* (of region sales). Buy is one click, then Confirm. Collect
   the mail and post on the **Post** page, which posts one step under the cheapest other listing: the shelf.
-  **My mats** is your own list for this page: add items with the box at the top (click it, then shift-click an
-  item, drag one onto it, or type an item ID and press Enter) or with **+** on a row; **x** removes an item from
-  My mats. On *Most traded materials*, **x** hides an item you never want to flip; **Unhide** brings them back.
+  Besides *Most traded materials* you can scan **Leather & hides** (15 leathers and hides, Light Leather to Core
+  Leather) or **Cloth & bolts** (Linen to Mooncloth and their bolts).
+  **My mats** is your own list for this page. Add items with the box at the top: type a name or item ID and press
+  Enter or **Add**, or click the box and shift-click an item, or drag an item onto the box or **Add**. The page then
+  shows My mats with the new item (checked straight away when the AH is open). **+** on a row adds it without
+  leaving the page; **x** removes an item from My mats. On *Most traded materials*, **x** hides an item you never
+  want to flip; **Unhide** brings them back. Every add is written to the log (`/gf log`).
 - **Post:** *Scan bags* prices everything worth selling against the competition: undercut the cheapest by
   your undercut amount, never below *Min % of value* or a vendor's price, never above *Max % of value*, and at
   *Normal %* when nobody else sells it. Then **Post next** posts one item per click (Blizzard requires a click
