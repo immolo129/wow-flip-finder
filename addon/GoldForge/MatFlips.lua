@@ -653,6 +653,7 @@ FF.UI.RegisterPage("mats", function(parent)
     { "Shelf", 68, nil, "The price of the shelf: the first price with a big pile of units." },
     { "On shelf", 54, nil, "How many units sit on the shelf. A big shelf takes long to sell through, so your posts under it sell first." },
     { "Buy", 46, nil, "How many units the plan buys: the cheapest listings under the shelf, within your budget and max days." },
+    { "Total cost", 74, nil, "What buying the plan costs in total: every unit you'd buy at its listed price. The deposit for posting again comes on top (it's in Profit)." },
     { "Sell at", 68, nil, "What you'd post at: one step (your Post page undercut) under the shelf, or under the next listing you don't buy." },
     { "Profit", 74, nil, "Profit if everything sells at 'Sell at': after the AH cut (5%, Blackwater 15%) and the deposit." },
     { "ROI", 42, nil, "Profit as a % of what you spend." },
@@ -721,7 +722,7 @@ FF.UI.RegisterPage("mats", function(parent)
     r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(22, 22); r.icon:SetPoint("TOPLEFT", 13, -4)
     r.cells = {}
     for c = 1, #COLS do
-      r.cells[c] = text(r, 12, COL.text, nil, c == 7)
+      r.cells[c] = text(r, 12, COL.text, nil, c == 8)   -- Profit in bold
       r.cells[c]:SetJustifyH(COLS[c][3] or "RIGHT")
     end
     r.detail = text(r, 11, COL.muted, nil, false); r.detail:SetJustifyH("LEFT"); r.detail:SetWordWrap(true)
@@ -823,6 +824,7 @@ FF.UI.RegisterPage("mats", function(parent)
         d.shelf and FF.Money(d.shelf) or "-",
         d.shelfQty and num(d.shelfQty) or "-",
         (d.buy and d.buy > 0) and num(d.buy) or "-",
+        (d.buy and d.buy > 0 and d.cost) and FF.Money(d.cost) or "-",
         d.sell and FF.Money(d.sell) or "-",
         d.profit and FF.Money(d.profit) or "-",
         d.roi and string.format("%d%%", d.roi * 100 + (d.roi >= 0 and 0.5 or -0.5)) or "-",
@@ -832,9 +834,9 @@ FF.UI.RegisterPage("mats", function(parent)
         fs:ClearAllPoints(); fs:SetPoint("TOPLEFT", cx[c].x + (c == 1 and 30 or 0), 0)
         fs:SetSize(cx[c].w - 6 - (c == 1 and 30 or 0), K.ROW_H); fs:SetText(vals[c])
       end
-      r.cells[7]:SetTextColor(unpack(d.profit and (d.profit < 0 and COL.red or COL.green) or COL.dim))
-      r.cells[8]:SetTextColor(unpack(d.roi and (d.roi < 0 and COL.red or COL.text) or COL.dim))
-      r.cells[9]:SetTextColor(unpack(COL[v[2]] or COL.muted))
+      r.cells[8]:SetTextColor(unpack(d.profit and (d.profit < 0 and COL.red or COL.green) or COL.dim))
+      r.cells[9]:SetTextColor(unpack(d.roi and (d.roi < 0 and COL.red or COL.text) or COL.dim))
+      r.cells[10]:SetTextColor(unpack(COL[v[2]] or COL.muted))
       local label, style = buyLabel(d)
       r.buy:SetLabel(label); r.buy:SetStyle(style)
       r.buy:SetShown(d.verdict == "flip" or d.state ~= nil)

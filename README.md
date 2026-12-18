@@ -191,7 +191,8 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   day (or one of your lists) and finds each one's **floor** (cheapest listing) and **shelf** (the first price holding
   at least *Shelf % of AH* of all units listed, and at least *Shelf min units*; prices within 1% count as one).
   The plan buys the listings under the shelf and posts them again one step under it. Each unit brings the post
-  price x 0.95 after the 5% AH cut (x 0.85 at Blackwater); the deposit is subtracted too. *Flip* rows pass your
+  price x 0.95 after the 5% AH cut (x 0.85 at Blackwater); the deposit is subtracted too. Each row shows the floor, shelf, units
+  on the shelf, how many to buy, the **total cost**, the post price, profit and ROI. *Flip* rows pass your
   *Min profit*, *Min ROI %*, *Budget* and *Max days* (of region sales). Buy is one click, then Confirm. Collect
   the mail and post on the **Post** page, which posts one step under the cheapest other listing: the shelf.
   *Most traded materials* checks the top 100 (*Top materials*). Ready-made groups: **Leather & hides** (15),

@@ -28,7 +28,7 @@ local FONT = "Interface\\AddOns\\GoldForge\\Media\\Inter-Regular.ttf"
 local FONT_B = "Interface\\AddOns\\GoldForge\\Media\\Inter-SemiBold.ttf"
 local FALLBACK = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local W, H, SIDE, HEAD = 1120, 640, 176, 44      -- default size; the window can be resized
-local MIN_W, MIN_H = 1000, 560
+local MIN_W, MIN_H = 1080, 560   -- 1080: room for every Simple mat flips column
 local ROW_H = 30
 
 local function box(parent, bg, border, level)
