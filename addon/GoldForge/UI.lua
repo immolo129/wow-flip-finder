@@ -1002,6 +1002,7 @@ local NAV = {
   { key = "commodity", name = "Commodity Sniper", icon = "Interface\\Icons\\INV_Misc_Herb_07" },
   { key = "items", name = "Item Sniper", icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "vendor", name = "Vendor Sniper", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+  { key = "mats", name = "Simple mat flips", icon = "Interface\\Icons\\INV_Misc_LeatherScrap_03" },
   { key = "lists", name = "Lists", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
   { key = "alerts", name = "Price alerts", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
   { key = "rules", name = "Rules", icon = "Interface\\Icons\\INV_Misc_Note_01" },

@@ -182,6 +182,16 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   single auctions are one click to refresh, then one click per auction. Bought items go to your mailbox.
 - **Settings:** max % of value, daily sold / sell chance, max quantity, resell gap, price tolerance, min ROI,
   min quantity (bait filter), min quality, min profit, max spend, fast sellers first.
+- **Simple mat flips:** press **Scan** at the auction house. It takes the materials with the most gold traded per
+  day (or one of your lists) and finds each one's **floor** (cheapest listing) and **shelf** (the first price holding
+  at least *Shelf % of AH* of all units listed, and at least *Shelf min units*; prices within 1% count as one).
+  The plan buys the listings under the shelf and posts them again one step under it. Each unit brings the post
+  price x 0.95 after the 5% AH cut (x 0.85 at Blackwater); the deposit is subtracted too. *Flip* rows pass your
+  *Min profit*, *Min ROI %*, *Budget* and *Max days* (of region sales). Buy is one click, then Confirm. Collect
+  the mail and post on the **Post** page, which posts one step under the cheapest other listing: the shelf.
+  **My mats** is your own list for this page: add items with the box at the top (click it, then shift-click an
+  item, drag one onto it, or type an item ID and press Enter) or with **+** on a row; **x** removes an item from
+  My mats. On *Most traded materials*, **x** hides an item you never want to flip; **Unhide** brings them back.
 - **Post:** *Scan bags* prices everything worth selling against the competition: undercut the cheapest by
   your undercut amount, never below *Min % of value* or a vendor's price, never above *Max % of value*, and at
   *Normal %* when nobody else sells it. Then **Post next** posts one item per click (Blizzard requires a click
