@@ -77,6 +77,8 @@ end
 if TooltipDataProcessor and Enum and Enum.TooltipDataType then
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    local t0 = FF.clock()
     addLines(tooltip, data and data.id)
+    FF.PerfAdd("tooltip", FF.clock() - t0)
   end)
 end

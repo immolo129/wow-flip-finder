@@ -409,11 +409,12 @@ function UI.ItemName(d)
   if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(d.itemID) end
   return d.name
 end
+-- item names arrive in bursts (hundreds during an AH scan): redraw for them at most every 1.5 s
 local nameRefresh = false
 FF:On("GET_ITEM_INFO_RECEIVED", function()
   if nameRefresh then return end
   nameRefresh = true
-  C_Timer.After(0.5, function() nameRefresh = false; if UI.Refresh then UI.Refresh() end end)
+  C_Timer.After(1.5, function() nameRefresh = false; if UI.Refresh then UI.Refresh() end end)
 end)
 
 local function listRow(rows) -- "12 x 2s 66c, 5 x 2s 67c"
@@ -1158,8 +1159,25 @@ function UI.Header()
   frame.gold:Set(FF.Money(GetMoney()), COL.gold)
 end
 
+-- Redraw a page at most once per REFRESH_GAP. A scan sends several updates per item (progress,
+-- deals, session totals) and redrawing the whole page for each one made the window lag.
+local REFRESH_GAP = 0.15
+local refreshQueued = {}
+local function refreshSoon(page, key)
+  if not page or refreshQueued[page] then return end
+  refreshQueued[page] = true
+  C_Timer.After(REFRESH_GAP, function()
+    refreshQueued[page] = nil
+    if not page:IsVisible() then return end
+    local t0 = FF.clock()
+    page:Refresh()
+    FF.PerfAdd("redraw " .. (key or "page"), FF.clock() - t0)
+  end)
+end
+FF.Kit.refreshSoon = refreshSoon
+
 function UI.Refresh()
-  if frame and frame:IsShown() and pages[current] then pages[current]:Refresh() end
+  if frame and frame:IsShown() and pages[current] then refreshSoon(pages[current], current) end
 end
 
 -- ---------- one auction house window ----------

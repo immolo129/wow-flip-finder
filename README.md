@@ -229,6 +229,9 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   a window with the item's numbers and a chart of the lowest price seen and TSM's market value (24 h / 3 / 7 days).
   TSM doesn't share its history with other addons, so Gold Forge records its own from your scans, for items on
   your lists, alerts, deals and recipes: it fills in as you scan, kept for 7 days.
+- **Lag meter:** `/gf perf` lists what Gold Forge spent its time on since the last `/reload` (events, tooltips,
+  page redraws), slowest first; `/gf perf reset` starts again. Pages only redraw while the window is open, at
+  most a few times a second.
 - **Minimap button:** left-click opens or closes Gold Forge, right-click opens Price alerts, drag to move it.
   `/gf minimap` hides or shows it.
 - **Deals list:** click a column header to sort (again to reverse), type in *Filter items* to narrow it down, and

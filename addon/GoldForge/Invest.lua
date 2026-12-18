@@ -559,7 +559,7 @@ FF.UI.RegisterPage("invest", function(parent)
     empty:SetText(#Invest.rows == 0 and "Pick a theme or category and press Scan (the auction house must be open)."
       or "Nothing to buy right now. Untick \"Only buys\" to see everything.")
   end
-  FF:On("FF_INVEST_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_INVEST_CHANGED", function() FF.Kit.refreshSoon(page, "invest") end)
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   return page
 end)

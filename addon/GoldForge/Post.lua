@@ -340,7 +340,7 @@ FF.UI.RegisterPage("post", function(parent)
     empty:SetShown(#Post.rows == 0)
     empty:SetText(Post.state == "Nothing to post" and "Nothing in your bags matches these settings." or "Press Scan bags to price what you can sell.")
   end
-  FF:On("FF_POST_CHANGED", function() if page:IsShown() then page:Refresh() end end)
-  FF:On("BAG_UPDATE_DELAYED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_POST_CHANGED", function() FF.Kit.refreshSoon(page, "post") end)
+  FF:On("BAG_UPDATE_DELAYED", function() FF.Kit.refreshSoon(page, "post") end)
   return page
 end)

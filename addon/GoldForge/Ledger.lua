@@ -411,7 +411,7 @@ FF.UI.RegisterPage("earnings", function(parent)
       end
     end
   end
-  FF:On("FF_LEDGER_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_LEDGER_CHANGED", function() FF.Kit.refreshSoon(page, "ledger") end)
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   return page
 end)

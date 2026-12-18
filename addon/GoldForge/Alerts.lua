@@ -234,7 +234,7 @@ FF.UI.RegisterPage("alerts", function(parent)
     empty:SetShown(#ids == 0)
     empty:SetText("No alerts yet. Pick an item and a price above.")
   end
-  FF:On("FF_ALERTS_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_ALERTS_CHANGED", function() FF.Kit.refreshSoon(page, "alerts") end)
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   return page
 end)

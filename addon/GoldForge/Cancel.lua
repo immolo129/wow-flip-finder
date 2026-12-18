@@ -214,6 +214,6 @@ FF.UI.RegisterPage("cancel", function(parent)
     empty:SetShown(#Cancel.rows == 0)
     empty:SetText(Cancel.state == "No active auctions" and "You have no active auctions." or "Press Scan my auctions to check for undercuts.")
   end
-  FF:On("FF_CANCEL_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_CANCEL_CHANGED", function() FF.Kit.refreshSoon(page, "cancel") end)
   return page
 end)

@@ -754,7 +754,7 @@ FF.UI.RegisterPage("mats", function(parent)
       or "Press Scan with the auction house open.")
       or (busy() and "Checking…" or "No flips right now. Untick \"Only flips\" to see everything."))
   end
-  FF:On("FF_MATS_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_MATS_CHANGED", function() FF.Kit.refreshSoon(page, "matflips") end)
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   return page
 end)

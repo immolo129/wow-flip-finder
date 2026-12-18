@@ -79,9 +79,19 @@ end
 -- What it costs to craft one of an item, from the recipes any of your characters know.
 -- -> cost per item (or nil if a reagent has no price), profession name, missing-price flag; nil if no known recipe
 local byOutput
-FF:On("FF_CRAFTING_CHANGED", function() byOutput = nil end)
+-- answers are kept for 10 s: tooltips ask about 5 times a second while the mouse is on an item
+local costCache, COST_KEEP = {}, 10
+FF:On("FF_CRAFTING_CHANGED", function() byOutput = nil; costCache = {} end)
+local costFor
 function Crafting.CostFor(itemID)
   if not itemID then return nil end
+  local c = costCache[itemID]
+  if c and GetTime() - c.at < COST_KEEP then return c.cost, c.prof, c.missing end
+  local cost, prof, missing = costFor(itemID)
+  costCache[itemID] = { at = GetTime(), cost = cost, prof = prof, missing = missing }
+  return cost, prof, missing
+end
+function costFor(itemID)
   if not byOutput then
     byOutput = {}
     for _, profs in pairs(FF.db.recipes or {}) do
@@ -318,7 +328,7 @@ FF.UI.RegisterPage("crafting", function(parent)
     empty:SetText(#data == 0 and "Open a profession window (e.g. press K or click a profession) and your recipes appear here."
       or "No recipes match. Untick \"Only profitable\" to see all.")
   end
-  FF:On("FF_CRAFTING_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_CRAFTING_CHANGED", function() FF.Kit.refreshSoon(page, "crafting") end)
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   return page
 end)

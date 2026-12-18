@@ -227,12 +227,12 @@ FF.UI.RegisterPage("lists", function(parent)
     empty:SetShown(#ids == 0)
     empty:SetText(not l and "Make a list with + New list." or "This list is empty. Add items with the box above.")
   end
-  FF:On("FF_LISTS_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_LISTS_CHANGED", function() FF.Kit.refreshSoon(page, "lists") end)
   local soon = false
   FF:On("GET_ITEM_INFO_RECEIVED", function()
-    if soon or not page:IsShown() then return end
+    if soon or not page:IsVisible() then return end
     soon = true
-    C_Timer.After(0.3, function() soon = false; if page:IsShown() then page:Refresh() end end)
+    C_Timer.After(0.3, function() soon = false; if page:IsVisible() then page:Refresh() end end)
   end)
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   return page

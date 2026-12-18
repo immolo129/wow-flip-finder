@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.16.2"
+FF.version = "0.16.3"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -111,11 +111,34 @@ function FF:On(event, fn)
   end
   table.insert(handlers[event], fn)
 end
+-- Lag meter: how long Gold Forge spends on each event, tooltip and page refresh since the last
+-- /reload (see /gf perf). Measuring costs almost nothing: one clock read before and after.
+local clock = debugprofilestop or function() return GetTime() * 1000 end
+FF.clock = clock
+local perf = {}
+function FF.PerfAdd(name, ms)
+  local p = perf[name]
+  if not p then p = { n = 0, total = 0, max = 0 }; perf[name] = p end
+  p.n, p.total = p.n + 1, p.total + ms
+  if ms > p.max then p.max = ms end
+end
+function FF.PerfReport()
+  local list = {}
+  for name, p in pairs(perf) do table.insert(list, { name = name, p = p }) end
+  table.sort(list, function(a, b) return a.p.total > b.p.total end)
+  return list
+end
+function FF.PerfReset() perf = {} end
+
 function FF:Fire(event, ...)
-  for _, fn in ipairs(handlers[event] or {}) do
+  local list = handlers[event]
+  if not list then return end
+  local t0 = clock()
+  for _, fn in ipairs(list) do
     local ok, err = pcall(fn, ...)
     if not ok then FF.Log("error in " .. event .. ": " .. tostring(err)); geterrorhandler()(err) end
   end
+  FF.PerfAdd(event, clock() - t0)
 end
 eventFrame:SetScript("OnEvent", function(_, event, ...) FF:Fire(event, ...) end)
 
@@ -196,6 +219,18 @@ SlashCmdList.GOLDFORGE = function(msg)
     -- /gf item [item link]: the item window with its price history
     local id = rest and tonumber(rest:match("item:(%d+)") or rest)
     if id then FF.History.Open(id) else FF.Print("usage: /gf item [shift-click an item]") end
+  elseif cmd == "perf" then
+    -- /gf perf: where Gold Forge spent its time since the last /reload; /gf perf reset starts again
+    if (rest or ""):lower() == "reset" then FF.PerfReset(); FF.Print("lag meter reset."); return end
+    local list = FF.PerfReport()
+    if #list == 0 then FF.Print("lag meter: nothing measured yet."); return end
+    FF.Print("lag meter since /reload (total ms, count, slowest ms):")
+    for i = 1, math.min(10, #list) do
+      local e = list[i]
+      local line = string.format("%s: %.0f ms total, %d times, slowest %.1f ms", e.name, e.p.total, e.p.n, e.p.max)
+      FF.Print("  " .. line)
+      FF.Log("perf " .. line)
+    end
   elseif cmd == "minimap" then
     FF.MinimapButton.Toggle()
   elseif cmd == "log" then

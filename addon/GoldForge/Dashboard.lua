@@ -133,8 +133,10 @@ FF:On("PLAYER_ENTERING_WORLD", function()
   Dash.RecordGold()
   C_Timer.After(3, function() Dash.ScanBags(); changed() end)
 end)
+-- bags are priced again only while the Dashboard is on screen (it also prices them when it opens):
+-- pricing every item after each loot made farming lag
 FF:On("BAG_UPDATE_DELAYED", function()
-  if pendingBags then return end
+  if pendingBags or not (Dash.page and Dash.page:IsVisible()) then return end
   pendingBags = true
   C_Timer.After(2, function() pendingBags = false; Dash.ScanBags(); changed() end)
 end)
@@ -317,9 +319,10 @@ FF.UI.RegisterPage("dashboard", function(parent)
       b.right:SetText(e and FF.Money(e.v) or "")
     end
   end
-  FF:On("FF_DASH_CHANGED", function() if page:IsShown() then page:Refresh() end end)
-  FF:On("FF_DEALS_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_DASH_CHANGED", function() FF.Kit.refreshSoon(page, "dashboard") end)
+  FF:On("FF_DEALS_CHANGED", function() FF.Kit.refreshSoon(page, "dashboard") end)
   page:SetScript("OnShow", function() Dash.ScanBags(); page:Refresh() end)
+  Dash.page = page
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   return page
 end)

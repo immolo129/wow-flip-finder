@@ -1057,7 +1057,7 @@ FF.UI.RegisterPage("farm", function(parent)
     empty:SetShown(#data == 0)
     empty:SetText("No farming recorded yet. Go kill, skin or gather something: Gold Guide records it.")
   end
-  FF:On("FF_FARM_CHANGED", function() if page:IsShown() then page:Refresh() end end)
+  FF:On("FF_FARM_CHANGED", function() FF.Kit.refreshSoon(page, "farm") end)
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)
   page:SetScript("OnShow", function() page:Refresh() end)
   return page
