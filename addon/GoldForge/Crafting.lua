@@ -280,8 +280,8 @@ FF.UI.RegisterPage("crafting", function(parent)
       r.icon:SetTexture(C_Item.GetItemIconByID(d.itemID))
       local quality = select(3, C_Item.GetItemInfo(d.itemID))
       local vals = {
-        FF.QualityColor(quality) .. (C_Item.GetItemNameByID(d.itemID) or d.name or "?") .. "|r" .. (d.qty ~= 1 and ("  |cffa39a8cx" .. d.qty .. "|r") or ""),
-        d.profession, d.cost and FF.Money(d.cost) or "|cff6e665bno price|r", d.sells and FF.Money(d.sells) or "|cff6e665bno price|r",
+        FF.QualityColor(quality) .. (C_Item.GetItemNameByID(d.itemID) or d.name or "?") .. "|r" .. (d.qty ~= 1 and ("  |cffa1a1a6x" .. d.qty .. "|r") or ""),
+        d.profession, d.cost and FF.Money(d.cost) or "|cff6e6e73no price|r", d.sells and FF.Money(d.sells) or "|cff6e6e73no price|r",
         d.profit and FF.Money(d.profit) or "-", d.roi and string.format("%d%%", d.roi * 100 + 0.5) or "-",
         d.soldPerDay and string.format("%.0f", d.soldPerDay) or "-", d.saleRate and string.format("%d%%", d.saleRate * 100 + 0.5) or "-",
       }

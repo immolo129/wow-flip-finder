@@ -7,17 +7,18 @@ FF.UI = UI
 local AH = C_AuctionHouse
 
 -- ---------- look ----------
--- The forge palette: warm soot and anvil blacks, bronze edges, parchment text, one molten gold.
+-- The palette: see-through black glass (the game shows faintly through), soft white edges,
+-- neutral grey text, one molten gold. Panels sit on the window, so their darkness adds up.
 local COL = {
-  bg = { 0.102, 0.094, 0.086, 0.97 },   -- soot     #1A1816  window
-  side = { 0.071, 0.067, 0.063, 1 },    -- anvil    #121110  header and menu
-  card = { 0.133, 0.122, 0.110, 1 },    -- slag     #221F1C  panels
-  field = { 0.165, 0.149, 0.133, 1 },   --          #2A2622  inputs and buttons
-  line = { 0.227, 0.204, 0.176, 1 },    -- bronze   #3A342D  borders
-  line2 = { 0.302, 0.271, 0.231, 1 },   --          #4D453B  stronger borders
-  text = { 0.929, 0.902, 0.855 },       -- parchment #EDE6DA
-  muted = { 0.639, 0.604, 0.549 },      --          #A39A8C
-  dim = { 0.431, 0.400, 0.357 },        --          #6E665B
+  bg = { 0, 0, 0, 0.78 },               -- window: black, 78 % opaque
+  side = { 0, 0, 0, 0.45 },             -- header and menu: a bit darker than the window
+  card = { 0.04, 0.04, 0.04, 0.55 },    -- panels
+  field = { 0.10, 0.10, 0.10, 0.80 },   -- inputs and buttons
+  line = { 1, 1, 1, 0.08 },             -- borders
+  line2 = { 1, 1, 1, 0.16 },            -- stronger borders
+  text = { 0.93, 0.93, 0.93 },          -- #EDEDED
+  muted = { 0.63, 0.63, 0.65 },         -- #A1A1A6
+  dim = { 0.43, 0.43, 0.45 },           -- #6E6E73
   gold = { 0.910, 0.694, 0.227 },       -- molten gold #E8B13A
   goldText = { 0.12, 0.08, 0.02 },      -- text on gold
   green = { 0.42, 0.82, 0.48 }, red = { 0.94, 0.42, 0.38 },
@@ -397,7 +398,7 @@ local function nextRow(rows, top)
     local jump = top and top > 0 and string.format("  |cff58c27d+%d%%|r", (r.price / top - 1) * 100) or ""
     table.insert(parts, r.qty .. " x " .. FF.Money(r.price) .. jump)
   end
-  return #parts > 0 and table.concat(parts, "   ") or "|cffa39a8cnobody else: you'd be the only seller|r"
+  return #parts > 0 and table.concat(parts, "   ") or "|cffa1a1a6nobody else: you'd be the only seller|r"
 end
 
 -- the deal's item name; if the game hadn't loaded it yet ("Item 4411"), ask for it again
@@ -765,15 +766,15 @@ local function buildSniperPage(parent, mode)
       r.detail2:ClearAllPoints(); r.detail2:SetPoint("TOPLEFT", r.detail, "BOTTOMLEFT", 0, -4); r.detail2:SetWidth(w)
       r.detail3:ClearAllPoints(); r.detail3:SetPoint("TOPLEFT", r.detail2, "BOTTOMLEFT", 0, -4); r.detail3:SetWidth(w)
       r.detail:SetText("|cffe8b13aYou buy:|r  " .. listRow(d.rows))
-      r.detail2:SetText("|cffede6daNext sellers:|r  " .. nextRow(d.after, d.top))
+      r.detail2:SetText("|cffedededNext sellers:|r  " .. nextRow(d.after, d.top))
       local nxt = d.after and d.after[1]
       if d.mode == "vendor" then
-        r.detail3:SetText("|cffa39a8cA vendor pays " .. FF.Money(d.sell) .. " each.|r")
+        r.detail3:SetText("|cffa1a1a6A vendor pays " .. FF.Money(d.sell) .. " each.|r")
       elseif nxt then
-        r.detail3:SetText(string.format("|cffa39a8cPrice jump:|r  %s  ->  %s  |cff58c27d(+%d%%)|r   |cffa39a8cYou resell at %s each, just under the next seller.|r",
+        r.detail3:SetText(string.format("|cffa1a1a6Price jump:|r  %s  ->  %s  |cff58c27d(+%d%%)|r   |cffa1a1a6You resell at %s each, just under the next seller.|r",
           FF.Money(d.top), FF.Money(nxt.price), (nxt.price / d.top - 1) * 100, FF.Money(d.sell)))
       else
-        r.detail3:SetText("|cffa39a8cNo one else is selling it: you'd resell at its value, " .. FF.Money(d.sell) .. " each.|r")
+        r.detail3:SetText("|cffa1a1a6No one else is selling it: you'd resell at its value, " .. FF.Money(d.sell) .. " each.|r")
       end
     end
     r:SetHeight(d.expanded and ROW_H + EXPAND_H - 8 or ROW_H)

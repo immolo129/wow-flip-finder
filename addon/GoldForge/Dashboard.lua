@@ -313,7 +313,7 @@ FF.UI.RegisterPage("dashboard", function(parent)
       local e = list[i]
       b.itemID = e and e.id or nil
       b.icon:SetTexture(e and C_Item.GetItemIconByID(e.id) or nil)
-      b.left:SetText(e and (C_Item.GetItemNameByID(e.id) or ("Item " .. e.id)) or (i == 1 and "|cff6e665bNothing counted yet|r" or ""))
+      b.left:SetText(e and (C_Item.GetItemNameByID(e.id) or ("Item " .. e.id)) or (i == 1 and "|cff6e6e73Nothing counted yet|r" or ""))
       b.right:SetText(e and FF.Money(e.v) or "")
     end
   end

@@ -162,7 +162,7 @@ function History.Draw()
   end
   local lowest
   for _, p in ipairs(pts) do lowest = math.min(lowest or p[2], p[2]) end
-  win.stats[6].v:SetText(lowest and FF.Money(lowest) or "|cff6e665b-|r")
+  win.stats[6].v:SetText(lowest and FF.Money(lowest) or "|cff6e6e73-|r")
   local w, h = plot:GetWidth(), plot:GetHeight()
   win.empty:SetShown(#pts < 2)
   win.empty:SetText(#pts == 0 and "No price history yet. It builds up as Gold Forge sees this item in your scans."

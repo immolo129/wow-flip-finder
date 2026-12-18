@@ -384,16 +384,16 @@ FF.UI.RegisterPage("earnings", function(parent)
         if e then
           c[1]:SetText(e.name)
           c[2]:SetText(tostring(e.bought))
-          c[3]:SetText((e.sold > 0 and tostring(e.sold) or "|cff6e665b-|r")
+          c[3]:SetText((e.sold > 0 and tostring(e.sold) or "|cff6e6e73-|r")
             .. ((e.expired or 0) > 0 and string.format(" |cffe0605a(%d exp.)|r", e.expired) or ""))
           c[4]:SetText(FF.Money(e.avg))
           c[5]:SetText(FF.Money(e.cost))
-          c[6]:SetText(e.earned > 0 and FF.Money(e.earned) or "|cff6e665b-|r")
-          c[7]:SetText(e.sold > 0 and FF.Money(e.profit) or "|cff6e665bnot sold yet|r")
+          c[6]:SetText(e.earned > 0 and FF.Money(e.earned) or "|cff6e6e73-|r")
+          c[7]:SetText(e.sold > 0 and FF.Money(e.profit) or "|cff6e6e73not sold yet|r")
           c[7]:SetTextColor(unpack(e.profit < 0 and COL.red or COL.green))
           c[8]:SetText(e.roi and string.format("%d%%", e.roi * 100 + 0.5) or "-")
         else
-          for k, cf in ipairs(c) do cf:SetText(i == 1 and k == 1 and #items == 0 and "|cff6e665bNo flips recorded yet.|r" or "") end
+          for k, cf in ipairs(c) do cf:SetText(i == 1 and k == 1 and #items == 0 and "|cff6e6e73No flips recorded yet.|r" or "") end
         end
       end
     else
@@ -402,11 +402,11 @@ FF.UI.RegisterPage("earnings", function(parent)
       for i, fs in ipairs(lines) do
         local e = rec[i]
         if e then
-          fs:SetText(string.format("|cffa39a8c%s|r   %s %s%s   %s", date("%d %b %H:%M", e.t),
+          fs:SetText(string.format("|cffa1a1a6%s|r   %s %s%s   %s", date("%d %b %H:%M", e.t),
             e.kind == "sale" and "|cff4ade80Sold|r" or "|cfff87171Bought|r", e.name or "?", e.qty and e.qty > 1 and (" x" .. e.qty) or "",
             FF.Money(e.amount)))
         else
-          fs:SetText(i == 1 and "|cff6e665bNothing recorded yet.|r" or "")
+          fs:SetText(i == 1 and "|cff6e6e73Nothing recorded yet.|r" or "")
         end
       end
     end

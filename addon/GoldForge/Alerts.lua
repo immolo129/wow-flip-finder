@@ -220,7 +220,7 @@ FF.UI.RegisterPage("alerts", function(parent)
       local below = w.seen and w.seen <= w.price
       local quality = select(3, C_Item.GetItemInfo(id))
       local vals = { FF.QualityColor(quality) .. itemName(id) .. "|r", FF.Money(w.price), w.seen and FF.Money(w.seen) or "-", ago(w.seenAt),
-                     below and "|cff4ade80Below your price!|r" or (w.seen and "|cffa39a8cAbove|r" or "|cff6e665bNot seen yet|r") }
+                     below and "|cff4ade80Below your price!|r" or (w.seen and "|cffa1a1a6Above|r" or "|cff6e6e73Not seen yet|r") }
       for c, fs in ipairs(r.cells) do
         fs:ClearAllPoints(); fs:SetPoint("LEFT", cx[c].x + (c == 1 and 28 or 0) + (c == 5 and 10 or 0), 0)
         fs:SetWidth(cx[c].w - 6 - (c == 1 and 28 or 0)); fs:SetText(vals[c])

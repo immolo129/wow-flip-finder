@@ -544,7 +544,7 @@ FF.UI.RegisterPage("invest", function(parent)
               FF.Money(cost), FF.Money(sells), margin >= 0 and "|cff58c27d+" or "|cffe0605a-", FF.Money(math.abs(margin))))
           end
         end
-        if d.why then table.insert(parts, "|cffa39a8c" .. d.why .. (d.note and ("  " .. d.note) or "") .. "|r") end
+        if d.why then table.insert(parts, "|cffa1a1a6" .. d.why .. (d.note and ("  " .. d.note) or "") .. "|r") end
         r.detail:ClearAllPoints(); r.detail:SetPoint("TOPLEFT", 44, -K.ROW_H); r.detail:SetWidth(width - 60)
         r.detail:SetText(table.concat(parts, "\n"))
         h = K.ROW_H + r.detail:GetStringHeight() + 10

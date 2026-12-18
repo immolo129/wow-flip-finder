@@ -643,7 +643,7 @@ FF.UI.RegisterPage("mats", function(parent)
         table.insert(parts, string.format("Value %s  ·  Sold/day (region) %s  ·  On the AH %s units%s",
           FF.Money(d.value), d.soldPerDay and string.format("%.0f", d.soldPerDay) or "-", d.onAH and num(d.onAH) or "-",
           (d.mine and d.mine > 0) and string.format("  ·  %d of your own auctions (not counted)", d.mine) or ""))
-        if d.why then table.insert(parts, "|cffa39a8c" .. d.why .. "|r") end
+        if d.why then table.insert(parts, "|cffa1a1a6" .. d.why .. "|r") end
         r.detail:ClearAllPoints(); r.detail:SetPoint("TOPLEFT", 44, -K.ROW_H); r.detail:SetWidth(width - 60)
         r.detail:SetText(table.concat(parts, "\n"))
         h = K.ROW_H + r.detail:GetStringHeight() + 10

@@ -928,13 +928,13 @@ FF.UI.RegisterPage("farm", function(parent)
         local first = f.drops and f.drops[1] and f.drops[1][1]
         r.icon:SetTexture(first and C_Item.GetItemIconByID(first) or "Interface\\Icons\\INV_Misc_QuestionMark")
         local dead = f.status == "dead"
-        local est = d.live and (FF.Money(d.live) .. " |cff6e665blive|r")
-          or (f.est and f.est[2] > 0 and string.format("%d-%dg |cff6e665bnotes|r", f.est[1], f.est[2]))
+        local est = d.live and (FF.Money(d.live) .. " |cff6e6e73live|r")
+          or (f.est and f.est[2] > 0 and string.format("%d-%dg |cff6e6e73notes|r", f.est[1], f.est[2]))
           or (f.weekly and string.format("%dg/week", f.weekly)) or "-"
         vals = {
-          (dead and "|cffe0605a" or "|cffede6da") .. f.name .. "|r" .. (dead and "  |cffe0605a[DEAD]|r" or ""),
+          (dead and "|cffe0605a" or "|cffededed") .. f.name .. "|r" .. (dead and "  |cffe0605a[DEAD]|r" or ""),
           f.zone or "-",
-          f.cat .. (f.skill and string.format(" |cffa39a8c%d+|r", f.skill[1]) or (f.lvl and string.format(" |cffa39a8cLv %d|r", f.lvl) or "")),
+          f.cat .. (f.skill and string.format(" |cffa1a1a6%d+|r", f.skill[1]) or (f.lvl and string.format(" |cffa1a1a6Lv %d|r", f.lvl) or "")),
           dead and "|cffe0605a0|r" or est,
           d.mine and FF.Money(d.mine) or "-",
           d.mineHours and string.format("%.1fh", d.mineHours) or "-",
@@ -947,9 +947,9 @@ FF.UI.RegisterPage("farm", function(parent)
         local quality = select(3, C_Item.GetItemInfo(d.itemID))
         vals = {
           FF.QualityColor(quality) .. (name or ("Item " .. d.itemID)) .. "|r" .. (d.theme and "  |cffe8b13a[raid demand]|r" or ""),
-          (d.where or "-") .. (d.source and ("  |cff6e665b" .. d.source .. "|r") or ""),
+          (d.where or "-") .. (d.source and ("  |cff6e6e73" .. d.source .. "|r") or ""),
           FF.Money(d.value), d.soldPerDay and string.format("%.0f", d.soldPerDay) or "-", pct(d.vs),
-          d.rate and string.format("%.1f/h", d.rate) or "|cff6e665bnot farmed|r",
+          d.rate and string.format("%.1f/h", d.rate) or "|cff6e6e73not farmed|r",
           d.gph and FF.Money(d.gph) or "-",
         }
       else
@@ -1019,9 +1019,9 @@ FF.UI.RegisterPage("farm", function(parent)
           end
           local sm, sx, sy, how = Farm.Spot(f)
           if sm then table.insert(lines, string.format("|cffe8b13aMap pin:|r (%.0f, %.0f), %s.", sx * 100, sy * 100, how)) end
-          if f.notes then table.insert(lines, "|cffa39a8c" .. f.notes .. "|r") end
+          if f.notes then table.insert(lines, "|cffa1a1a6" .. f.notes .. "|r") end
           if d.key == "ungoro_devilsaur" or d.key == "weekly_elven_curiosities" then
-            table.insert(lines, "|cffa39a8cChecks: " .. table.concat(FF.FarmReminders or {}, " · ") .. "|r")
+            table.insert(lines, "|cffa1a1a6Checks: " .. table.concat(FF.FarmReminders or {}, " · ") .. "|r")
           end
         elseif v == "items" then
           if d.rate then
