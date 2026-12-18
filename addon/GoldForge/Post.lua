@@ -35,7 +35,8 @@ local function bagItems(skipped)
         if not (okValid and valid) then
           if not seen[info.itemID] then
             seen[info.itemID] = true
-            table.insert(skipped, { itemID = info.itemID, link = info.hyperlink, reason = okValid and "The AH won't take it" or "AH check failed" })
+            table.insert(skipped, { itemID = info.itemID, link = info.hyperlink, quality = info.quality, qty = info.stackCount or 1, bag = bag,
+                                    reason = okValid and "The AH won't take it" or "AH check failed" })
           end
         else
           if commodityStatus(loc) then
@@ -43,14 +44,14 @@ local function bagItems(skipped)
             if r then
               r.qty = r.qty + (info.stackCount or 1)
             else
-              r = { itemID = info.itemID, isCommodity = true, qty = info.stackCount or 1, loc = loc, link = info.hyperlink, quality = info.quality }
+              r = { itemID = info.itemID, isCommodity = true, qty = info.stackCount or 1, loc = loc, link = info.hyperlink, quality = info.quality, bag = bag }
               merged[info.itemID] = r
               table.insert(out, r)
             end
           else
             local ok, key = pcall(AH.GetItemKeyFromItem, loc)
             table.insert(out, { itemID = info.itemID, isCommodity = false, qty = info.stackCount or 1, loc = loc,
-                                link = info.hyperlink, quality = info.quality, itemKey = ok and key or AH.MakeItemKey(info.itemID) })
+                                link = info.hyperlink, quality = info.quality, bag = bag, itemKey = ok and key or AH.MakeItemKey(info.itemID) })
           end
         end
       end
@@ -125,9 +126,17 @@ function Post.Scan()
   end
   for _, s in ipairs(skipped) do
     s.name = nameOf(s)
-    FF.Log("post: left out " .. s.name .. " (" .. s.itemID .. "): " .. s.reason)
+    FF.Log("post: left out " .. s.name .. " (" .. s.itemID .. (s.bag and (", bag " .. s.bag) or "") .. "): " .. s.reason)
+    -- soulbound items can never be sold, so they stay off the list; anything else the game turned
+    -- down is shown, so an item in your bags never just goes missing
+    if s.reason ~= "Soulbound" then
+      s.state, s.note = "skip", s.reason
+      s.why = "The auction house said no when Gold Forge asked if this can be listed. Try Scan bags again; if it still says this, drag it into the AH's own Sell box to see the game's reason."
+      table.insert(kept, s)
+    end
   end
-  for _, r in ipairs(kept) do FF.Log("post: kept " .. r.name .. " x" .. r.qty .. ": " .. r.note) end
+  for _, r in ipairs(kept) do if r.reason == nil then FF.Log("post: kept " .. r.name .. " x" .. r.qty .. ": " .. r.note) end end
+  for _, r in ipairs(Post.rows) do FF.Log("post: pricing " .. r.name .. " x" .. r.qty .. " (bag " .. tostring(r.bag) .. ")") end
   -- bought with the sniper in the last 2 days but not in the bags? It's waiting in the mailbox.
   local inMail = 0
   for id, t in pairs(FF.db.flipped) do
@@ -153,6 +162,7 @@ function Post.Scan()
       end
       r.deposit = r.price and deposit(r) or nil
       r.state = r.price and "ready" or "skip"
+      FF.Log("post: " .. r.name .. " -> " .. (r.price and ("ready at " .. r.price) or ("kept: " .. tostring(r.note))))
       Post.left = Post.left - 1
       if Post.left == 0 then Post.state = "Ready" end
       changed()
