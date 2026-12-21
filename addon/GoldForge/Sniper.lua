@@ -70,7 +70,7 @@ end
 -- if the auction expires once.
 local DEFAULT_RATE = { 0.05, 0.20, 0.60 }   -- share of the vendor price for 2 / 8 / 24 h (estimate)
 function Sniper.Deposit(itemID, qty, isCommodity)
-  local d = FF.db.post.duration or 3
+  local d = FF.Post.ProfileFor(itemID, isCommodity).duration or 2
   local vendor = select(11, C_Item.GetItemInfo(itemID)) or 0
   if vendor == 0 and FF.Raw then vendor = FF.Raw("vendorSell", itemID) or 0 end
   local key = d .. ":" .. Sniper.Cut()
@@ -109,9 +109,16 @@ local function resellChecks(itemID, buy, sell, value, cfg)
   end
   return nil
 end
-local function belowPostFloor(sell, value)
-  local pct = FF.db.post and FF.db.post.floorPct
-  return pct and value and sell < value * pct / 100 or false
+-- would Post keep this in your bags? Its minimum is the higher of min % of value and min % of
+-- what you paid (here: what this deal costs per unit). -> true/false, and the minimum
+local function belowPostFloor(itemID, isCommodity, sell, value, cost, buy)
+  local p = FF.Post.ProfileFor(itemID, isCommodity)
+  local floor, src = FF.Post.Floor(p, value, buy > 0 and cost / buy or nil)
+  return sell < floor, floor, src
+end
+local function markFloor(deal)
+  deal.belowFloor, deal.postFloor, deal.postFloorSrc = belowPostFloor(deal.itemID, deal.isCommodity, deal.sell, deal.value, deal.cost, deal.buy)
+  return deal
 end
 
 -- The deal rules. ladder: { {price=, qty=, [auctionID=, buyout=]}, ... } cheapest first.
@@ -147,11 +154,11 @@ function Sniper.EvaluatePatient(itemID, ladder, value, cfg, cut)
   if profit < cfg.minProfit then return nil, "profit too small" end
   if roi * 100 < cfg.minRoi then return nil, "ROI too small" end
   local _, after = ladderParts(ladder, last)
-  return {
+  return markFloor({
     itemID = itemID, buy = buy, cost = cost, top = top, sell = sell, profit = profit, roi = roi,
     gap = nil, value = value, auctions = {}, cut = cut, deposit = deposit, rows = rows, after = after,
-    belowFloor = belowPostFloor(sell, value), patient = true, days = buy / sold,
-  }
+    patient = true, days = buy / sold, isCommodity = true,
+  })
 end
 
 function Sniper.Evaluate(itemID, ladder, value, cfg, cut)
@@ -197,11 +204,11 @@ function Sniper.Evaluate(itemID, ladder, value, cfg, cut)
   if profit < cfg.minProfit then return nil, "profit too small" end
   if roi * 100 < cfg.minRoi then return nil, "ROI too small" end
   local rows, after = ladderParts(ladder, i - 1)
-  return {
+  return markFloor({
     itemID = itemID, buy = buy, cost = cost, top = top, sell = sell, profit = profit, roi = roi,
     gap = gap, value = value, auctions = auctions, cut = cut, deposit = deposit, rows = rows, after = after,
-    belowFloor = belowPostFloor(sell, value),
-  }
+    isCommodity = true,
+  })
 end
 
 local function itemInfo(itemKey)
@@ -257,11 +264,11 @@ function Sniper.EvaluateItems(itemID, ladder, value, cfg, cut)
   if profit < cfg.minProfit then return nil, "profit too small" end
   if roi * 100 < cfg.minRoi then return nil, "ROI too small" end
   local rows, after = ladderParts(ladder, i - 1)
-  return {
+  return markFloor({
     itemID = itemID, buy = buy, cost = cost, top = top, sell = sell, profit = profit, roi = roi,
     gap = nextPrice and (nextPrice / top - 1) or math.huge, value = value, auctions = auctions, cut = cut, deposit = deposit,
-    rows = rows, after = after, belowFloor = belowPostFloor(sell, value),
-  }
+    rows = rows, after = after, isCommodity = false,
+  })
 end
 
 -- deals the player is buying (or bought) stay on the list whatever a new round finds

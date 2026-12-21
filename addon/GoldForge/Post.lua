@@ -60,26 +60,132 @@ local function bagItems(skipped)
   return out
 end
 
+-- ---------- posting profiles ----------
+-- Each kind of item gets its own posting rules (the Post page's "Settings for" dropdown).
+Post.PROFILES = {
+  { key = "commodity", name = "Commodities", tip = "Stackable things that share one price list: mats, herbs, ore, cloth, potions, food." },
+  { key = "gear", name = "Gear", tip = "Armour and weapons." },
+  { key = "recipe", name = "Recipes", tip = "Recipes, patterns, plans, formulas and schematics." },
+  { key = "other", name = "Everything else", tip = "Items that aren't commodities, gear or recipes." },
+}
+Post.BELOW = {
+  { value = "keep", text = "Below min: keep in bags" },
+  { value = "floor", text = "Below min: post at min" },
+  { value = "normal", text = "Below min: post at normal" },
+}
+local CLASS_WEAPON = Enum.ItemClass and Enum.ItemClass.Weapon or 2
+local CLASS_ARMOR = Enum.ItemClass and Enum.ItemClass.Armor or 4
+local CLASS_RECIPE = Enum.ItemClass and Enum.ItemClass.Recipe or 9
+
+-- 0.19.0 split the single set of Post settings into profiles. Your old settings carry over once:
+-- all of them to gear, recipes and everything else; to commodities only the % settings, since
+-- commodities now default to 2 h auctions and matching the cheapest price.
+FF:On("FF_READY", function()
+  local post = FF.db.post
+  if post.profilesV1 then return end
+  if post.floorPct then
+    for key, p in pairs(post.profiles) do
+      for _, f in ipairs({ "floorPct", "normalPct", "maxPct", "undercut", "duration" }) do
+        if type(post[f]) == "number" and (key ~= "commodity" or f:find("Pct$")) then p[f] = post[f] end
+      end
+    end
+  end
+  post.floorPct, post.normalPct, post.maxPct, post.undercut, post.duration = nil, nil, nil, nil, nil
+  post.profilesV1 = true
+end)
+
+-- which profile an item uses
+function Post.ProfileKey(itemID, isCommodity)
+  if isCommodity then return "commodity" end
+  local classID = itemID and select(6, C_Item.GetItemInfoInstant(itemID))
+  if classID == CLASS_WEAPON or classID == CLASS_ARMOR then return "gear" end
+  if classID == CLASS_RECIPE then return "recipe" end
+  return "other"
+end
+function Post.Profile(key) return FF.db.post.profiles[key] or FF.db.post.profiles.other end
+function Post.ProfileFor(itemID, isCommodity) return Post.Profile(Post.ProfileKey(itemID, isCommodity)) end
+function Post.ProfileName(key)
+  for _, p in ipairs(Post.PROFILES) do if p.key == key then return p.name end end
+  return key
+end
+
+-- The lowest price you'll post at: the higher of "min % of value" and "min % of what you paid"
+-- (your average cost from the Earnings page), so a flip is never posted at a loss.
+-- -> price per unit, and "value" or "cost" for which rule set it
+function Post.Floor(p, value, avgCost)
+  local floor, src = value and value * p.floorPct / 100 or 0, "value"
+  if avgCost and avgCost > 0 and (p.costPct or 0) > 0 then
+    local c = math.ceil(avgCost * p.costPct / 100)
+    if c > floor then floor, src = c, "cost" end
+  end
+  return math.ceil(floor), src
+end
+-- words for the floor, e.g. "115% of your average cost (5s 20c)"
+function Post.FloorText(p, src, avgCost)
+  if src == "cost" then return string.format("%d%% of your average cost of %s", p.costPct, FF.Money(avgCost)) end
+  return string.format("%d%% of value", p.floorPct)
+end
+
+-- Bait guard: a few units listed far under the value are often bait, put there so you undercut them
+-- and sell cheap. Up to 3 such price levels at the front of the list are skipped when working out
+-- your price. If there's nothing but small cheap listings, they're treated as the real price.
+-- -> the list to price against, and what was skipped (or nil)
+function Post.SkipBait(ladder, value, p)
+  if not (ladder and ladder[1] and value and (p.baitQty or 0) > 0) then return ladder, nil end
+  local limit = value * (p.baitPct or 50) / 100
+  local i, units = 1, 0
+  while i <= 3 and ladder[i] and ladder[i].qty <= p.baitQty and ladder[i].price < limit do
+    units = units + ladder[i].qty
+    i = i + 1
+  end
+  if i == 1 or not ladder[i] then return ladder, nil end
+  local out = { own = ladder.own }
+  for k = i, #ladder do out[#out + 1] = ladder[k] end
+  return out, { levels = i - 1, units = units, price = ladder[1].price }
+end
+function Post.BaitText(b)
+  return string.format("Ignored %d cheap unit%s at %s%s: probably bait.", b.units, b.units == 1 and "" or "s", FF.Money(b.price),
+    b.levels > 1 and (" and up (" .. b.levels .. " prices)") or "")
+end
+
 -- price for one row from the competition. -> price (per unit) and a note, or nil and the reason
 function Post.Price(row, ladder)
-  local cfg = FF.db.post
+  local p = row.profile or Post.ProfileFor(row.itemID, row.isCommodity)
   local v = row.value
-  local floor, normal, cap = v * cfg.floorPct / 100, v * cfg.normalPct / 100, v * cfg.maxPct / 100
+  local floor, src = Post.Floor(p, v, row.avgCost)
+  local normal, cap = math.max(v * p.normalPct / 100, floor), math.max(v * p.maxPct / 100, floor)
   local vendor = select(11, C_Item.GetItemInfo(row.itemID)) or 0
-  local lowest = ladder and ladder[1] and ladder[1].price
-  row.lowest = lowest
+  row.lowest = ladder and ladder[1] and ladder[1].price
+  local real, bait = Post.SkipBait(ladder, v, p)
+  row.bait = bait
+  local lowest = real and real[1] and real[1].price
   local price, note
-  row.floor = floor
+  row.floor, row.floorSrc = floor, src
   if not lowest then
     price, note, row.why = normal, "No competition", "Nobody else is selling it, so it's listed at your normal % of value."
   else
-    price, note, row.why = lowest - cfg.undercut, "Undercut", "1 step below the cheapest other listing."
+    if (p.undercut or 0) > 0 then
+      price, note, row.why = lowest - p.undercut, "Undercut", "Just below the cheapest other listing."
+    else
+      price, note, row.why = lowest, "Matches cheapest", "The same price as the cheapest other listing (undercut is 0)."
+    end
     if price > cap then price, note, row.why = cap, "Capped at max %", "The cheapest other listing is above your max % of value." end
   end
   price = math.floor(price)
+  if bait then row.why = row.why .. "\n" .. Post.BaitText(bait) end
   if price < floor then
-    row.why = "The cheapest other listing is below your minimum (" .. FF.Money(floor) .. " = your min % of value), so it stays in your bags."
-    return nil, "Below your min: kept"
+    local words = Post.FloorText(p, src, row.avgCost)
+    if p.below == "floor" then
+      price, note = floor, "Below min: at your min"
+      row.why = "The cheapest other listing is under your minimum (" .. words .. "), so it's listed at your minimum. It sells once the cheaper ones are gone."
+    elseif p.below == "normal" then
+      price, note = math.floor(normal), "Below min: at normal"
+      row.why = "The cheapest other listing is under your minimum (" .. words .. "), so it's listed at your normal % of value."
+    else
+      row.why = "The cheapest other listing is under your minimum (" .. FF.Money(floor) .. " = " .. words .. "), so it stays in your bags."
+      if bait then row.why = row.why .. "\n" .. Post.BaitText(bait) end
+      return nil, src == "cost" and "Under your cost: kept" or "Below your min: kept"
+    end
   end
   if vendor > 0 and price <= vendor then
     row.why = "A vendor pays " .. FF.Money(vendor) .. ", at least as much as you'd get here."
@@ -89,7 +195,7 @@ function Post.Price(row, ladder)
 end
 
 local function deposit(row)
-  local d = FF.db.post.duration
+  local d = row.profile.duration
   local ok, v
   if row.isCommodity then ok, v = pcall(AH.CalculateCommodityDeposit, row.itemID, d, row.qty)
   else ok, v = pcall(AH.CalculateItemDeposit, row.loc, d, row.qty) end
@@ -107,6 +213,9 @@ function Post.Scan()
   for _, r in ipairs(bagItems(skipped)) do
     inBags[r.itemID] = true
     r.value = FF.Value(r.itemID)
+    r.profileKey = Post.ProfileKey(r.itemID, r.isCommodity)
+    r.profile = Post.Profile(r.profileKey)
+    r.avgCost, r.costInfo = FF.Ledger.AvgCost(r.itemID)
     r.name = nameOf(r)
     -- worth listing if the whole stack is worth the minimum (one Heavy Leather is cheap, 35 aren't)
     if not r.value then
@@ -174,7 +283,7 @@ end
 
 -- MUST be called from a click (Blizzard requires one for posting): posts this one row.
 function Post.Do(row)
-  local d = FF.db.post.duration
+  local d = row.profile and row.profile.duration or 2
   if row.state == "warn" then
     if row.isCommodity then AH.ConfirmPostCommodity(row.loc, d, row.qty, row.price)
     else AH.ConfirmPostItem(row.loc, d, row.qty, nil, row.price * row.qty) end
@@ -234,27 +343,57 @@ FF.UI.RegisterPage("post", function(parent)
 
   -- settings
   local set = box(page, COL.card, COL.line)
-  set:SetPoint("TOPLEFT", 20, -62); set:SetPoint("RIGHT", -20, 0); set:SetHeight(124)
-  local fields = {
-    K.numberField(set, "Min % of value", cfg, "floorPct", nil, "Never post below this. If the cheapest competitor is lower, the item stays in your bags."),
-    K.numberField(set, "Normal % (no competition)", cfg, "normalPct", nil, "Price when nobody else is selling it."),
-    K.numberField(set, "Max % of value", cfg, "maxPct", nil, "Never post above this."),
-    K.numberField(set, "Undercut (copper)", cfg, "undercut", nil, "How far below the cheapest competitor to post."),
-  }
-  for i, f in ipairs(fields) do f:SetPoint("TOPLEFT", 14 + (i - 1) * 186, -12) end
-  local minv = K.numberField(set, "Min stack value (gold)", cfg, "minValue", 10000, "Skip items whose whole stack in your bags is worth less than this.")
-  minv:SetPoint("TOPLEFT", 14, -66)
-  table.insert(fields, minv)
-  local dur = K.dropdown(set, 170, function() return DURATIONS end,
-    function() return DURATIONS[cfg().duration] and DURATIONS[cfg().duration].text or "Duration" end, nil,
-    function(v) cfg().duration = v end)
-  dur:SetPoint("TOPLEFT", 200, -84)
+  set:SetPoint("TOPLEFT", 20, -62); set:SetPoint("RIGHT", -20, 0); set:SetHeight(178)
+  -- rules per kind of item: the fields below show and change the profile picked here
+  local edit = "commodity"
+  local prof = function() return Post.Profile(edit) end
+  local profCap = text(set, 11, COL.muted); profCap:SetPoint("TOPLEFT", 14, -12); profCap:SetText("Settings for")
+  local fields = {}
+  local function field(caption, getCfg, key, scale, tip, x, y, w)
+    local f = K.numberField(set, caption, getCfg, key, scale, tip)
+    f:SetWidth(w or 132); f.eb:SetWidth((w or 132) - 12)
+    f:SetPoint("TOPLEFT", x, y)
+    table.insert(fields, f)
+    return f
+  end
+  local profiles = {}
+  for _, p in ipairs(Post.PROFILES) do table.insert(profiles, { text = p.name, value = p.key }) end
+  local pick = K.dropdown(set, 180, function() return profiles end, function() return Post.ProfileName(edit) end, nil,
+    function(v) edit = v; page:Refresh() end)
+  pick:SetPoint("TOPLEFT", 14, -29)
+  field("Min % of value", prof, "floorPct", nil, "Never post below this % of the item's value.", 210, -12)
+  field("Min % of your cost", prof, "costPct", nil,
+    "Never post below this % of what you paid (your average cost on the Earnings page, from purchases made with Gold Forge). 115 = at least 15% over cost. 0 = off.", 350, -12)
+  field("Normal % of value", prof, "normalPct", nil, "Price when nobody else is selling it.", 490, -12)
+  field("Max % of value", prof, "maxPct", nil, "Never post above this.", 630, -12)
+  field("Undercut (copper)", prof, "undercut", nil,
+    "How far below the cheapest other listing to post. 0 = the same price as the cheapest (common for commodities: it avoids 1-copper undercut wars).", 14, -66, 110)
+  field("Bait: max units", prof, "baitQty", nil,
+    "A listing of this many units or fewer, far below the value, is treated as bait and ignored when pricing (up to 3 prices). 0 = off.", 130, -66, 110)
+  field("Bait: under % of value", prof, "baitPct", nil, "How cheap a small listing must be to count as bait.", 246, -66, 140)
+  local durCap = text(set, 11, COL.muted); durCap:SetPoint("TOPLEFT", 392, -66); durCap:SetText("Duration")
+  local dur = K.dropdown(set, 150, function() return DURATIONS end,
+    function() return DURATIONS[prof().duration] and DURATIONS[prof().duration].text or "Duration" end, nil,
+    function(v) prof().duration = v; page:Refresh() end)
+  dur:SetPoint("TOPLEFT", 392, -83)
+  local belowCap = text(set, 11, COL.muted); belowCap:SetPoint("TOPLEFT", 552, -66); belowCap:SetText("When the cheapest is under your min")
+  local below = K.dropdown(set, 220, function() return Post.BELOW end,
+    function() for _, b in ipairs(Post.BELOW) do if b.value == prof().below then return b.text end end; return Post.BELOW[1].text end, nil,
+    function(v) prof().below = v; page:Refresh() end)
+  below:SetPoint("TOPLEFT", 552, -83)
+  -- for every item
+  local line = set:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(unpack(COL.line)); line:SetHeight(1)
+  line:SetPoint("TOPLEFT", 14, -120); line:SetPoint("RIGHT", -14, 0)
+  field("Min stack value (gold)", cfg, "minValue", 10000, "Skip items whose whole stack in your bags is worth less than this. (All items.)", 14, -126, 150)
+  field("Cost: last days", cfg, "costDays", nil,
+    "Your average cost uses purchases from this many days back. Older ones are forgotten. (All items.)", 170, -126, 120)
   local only = K.checkbox(set, "Only items I flipped", function() return cfg().onlyFlipped end, function(v) cfg().onlyFlipped = v end)
-  only:SetPoint("TOPLEFT", 390, -88)
+  only:SetPoint("TOPLEFT", 310, -150)
+  local profNote = text(set, 10, COL.dim); profNote:SetPoint("TOPLEFT", 480, -153); profNote:SetPoint("RIGHT", -14, 0); profNote:SetJustifyH("LEFT")
 
   -- actions
   local scan = button(page, "Scan bags", 110, 28, "ghost", function() Post.Scan() end)
-  scan:SetPoint("TOPLEFT", 20, -198)
+  scan:SetPoint("TOPLEFT", 20, -252)
   local nextBtn = button(page, "Post next", 160, 28, "primary", function()
     local r = Post.NextRow()
     if r then Post.Do(r) end
@@ -264,7 +403,7 @@ FF.UI.RegisterPage("post", function(parent)
 
   -- list
   local list = box(page, COL.card, COL.line)
-  list:SetPoint("TOPLEFT", 20, -236); list:SetPoint("BOTTOMRIGHT", -20, 34)
+  list:SetPoint("TOPLEFT", 20, -290); list:SetPoint("BOTTOMRIGHT", -20, 34)
   local COLS = { { "Item", 200, "LEFT" }, { "Qty", 40 }, { "Cheapest", 86 }, { "Post at", 86 }, { "Deposit", 70 }, { "", 170, "LEFT" } }
   local x = 14
   for _, c in ipairs(COLS) do
@@ -274,7 +413,7 @@ FF.UI.RegisterPage("post", function(parent)
       Item = "Items from your bags that can go on the auction house.",
       Qty = "How many you'd post (stacks of the same item are combined).",
       Cheapest = "The cheapest listing by someone else right now.",
-      ["Post at"] = "The price per item Gold Forge would post at: 1 below the cheapest, kept between your min and max % of value.",
+      ["Post at"] = "The price per item Gold Forge would post at: just under the cheapest real listing (bait ignored), never under your minimum (min % of value or min % of your cost) and never over your max %.",
       Deposit = "The posting fee. You get it back when the item sells; you lose it if the auction expires.",
     }
     if POST_TIPS[c[1]] then K.explain(h, c[1], POST_TIPS[c[1]]) end
@@ -313,7 +452,13 @@ FF.UI.RegisterPage("post", function(parent)
       GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
       GameTooltip:SetHyperlink(d.link or ("item:" .. d.itemID))
       if d.why then GameTooltip:AddLine(" "); GameTooltip:AddLine(d.why, 0.95, 0.72, 0.11, true) end
-      if d.floor then GameTooltip:AddDoubleLine("Your minimum", FF.Money(d.floor), 1, 1, 1) end
+      if d.profileKey then GameTooltip:AddDoubleLine("Settings used", Post.ProfileName(d.profileKey), 1, 1, 1, 0.8, 0.8, 0.8) end
+      if d.avgCost then
+        GameTooltip:AddDoubleLine(string.format("Your average cost (%d buys)", d.costInfo and d.costInfo.n or 0), FF.Money(d.avgCost), 1, 1, 1)
+      end
+      if d.floor then
+        GameTooltip:AddDoubleLine("Your minimum (" .. (d.floorSrc == "cost" and "from your cost" or "from value") .. ")", FF.Money(d.floor), 1, 1, 1)
+      end
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", GameTooltip_Hide)
@@ -325,7 +470,8 @@ FF.UI.RegisterPage("post", function(parent)
                   posted = { "Posted", "done" }, skip = { "Kept", "bad" }, warn = { "Confirm", "primary" } }
   function page:Refresh()
     for _, f in ipairs(fields) do f.Refresh() end
-    dur:Refresh(); only:Refresh()
+    pick:Refresh(); dur:Refresh(); below:Refresh(); only:Refresh()
+    profNote:SetText("Top two rows: per kind of item. This row: all items.")
     state:Set(Post.state, Post.state == "Ready" and COL.green or COL.muted)
     local nr = Post.NextRow()
     nextBtn:SetLabel(nr and ("Post next: " .. (nr.name or "")):sub(1, 22) or "Post next")

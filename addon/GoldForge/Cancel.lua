@@ -18,26 +18,30 @@ end
 
 -- decide what to do with one auction, given the other players' listings
 local function judge(row, ladder)
-  local cfg = FF.db.post
+  local p = FF.Post.ProfileFor(row.itemID, row.isCommodity)
   if row.isCommodity then
     row.mine = ladder and ladder.own and ladder.own[row.auctionID] or row.mine
   end
-  local competitor = ladder and ladder[1] and ladder[1].price
-  row.competitor = competitor
+  local value = FF.Value(row.itemID)
+  -- the same bait guard as Post: a few cheap units far under the value don't count as an undercut
+  local real, bait = FF.Post.SkipBait(ladder, value, p)
+  local competitor = real and real[1] and real[1].price
+  row.competitor, row.bait = competitor, bait
   if not row.mine then
     FF.Log(string.format("cancel scan: no own price for %s (auction %s, commodity %s)", row.name, tostring(row.auctionID), tostring(row.isCommodity)))
     row.state, row.note = "ok", "Couldn't find your price: left alone"
   elseif not competitor or competitor >= row.mine then
-    row.state, row.note = "ok", "You're the cheapest"
+    row.state, row.note = "ok", bait and "Cheapest (bait ignored)" or "You're the cheapest"
   else
-    local value = FF.Value(row.itemID)
-    local floor = value and value * cfg.floorPct / 100 or 0
-    if competitor - cfg.undercut < floor then
-      row.state, row.note = "keep", "Undercut below your minimum: keep it up"
+    local floor, src = FF.Post.Floor(p, value, FF.Ledger.AvgCost(row.itemID))
+    local repost = (p.undercut or 0) > 0 and competitor - p.undercut or competitor
+    if repost < floor then
+      row.state, row.note = "keep", src == "cost" and "Undercut below your cost: keep it up" or "Undercut below your minimum: keep it up"
     else
       row.state, row.note = "undercut", string.format("Undercut by %s", FF.Money(row.mine - competitor))
     end
   end
+  if bait and not row.note:find("bait") then row.note = row.note .. " · bait ignored" end
 end
 
 function Cancel.Scan()
@@ -129,7 +133,7 @@ FF.UI.RegisterPage("cancel", function(parent)
   page:SetAllPoints()
   local title = text(page, 18, COL.text); title:SetPoint("TOPLEFT", 20, -16); title:SetText("Cancel scan")
   local sub = text(page, 11, COL.muted); sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
-  sub:SetText("Finds your auctions that were undercut. One click cancels one auction (Blizzard requires a click). Uses the Post page's min % and undercut.")
+  sub:SetText("Finds your auctions that were undercut. One click cancels one auction (Blizzard requires a click). Uses the Post page's settings for each kind of item (minimum, your cost, undercut, bait guard).")
 
   local scan = button(page, "Scan my auctions", 140, 28, "ghost", function() Cancel.Scan() end)
   scan:SetPoint("TOPLEFT", 20, -62)
@@ -177,7 +181,12 @@ FF.UI.RegisterPage("cancel", function(parent)
     end
     r.btn = button(r, "Cancel", 86, 22, "primary", function() if r.data then Cancel.Do(r.data) end end)
     r.btn:SetPoint("RIGHT", -12, 0)
-    r:SetScript("OnEnter", function(s) if s.data then GameTooltip:SetOwner(s, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(s.data.link or ("item:" .. s.data.itemID)); GameTooltip:Show() end end)
+    r:SetScript("OnEnter", function(s)
+      if not s.data then return end
+      GameTooltip:SetOwner(s, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(s.data.link or ("item:" .. s.data.itemID))
+      if s.data.bait then GameTooltip:AddLine(" "); GameTooltip:AddLine(FF.Post.BaitText(s.data.bait), 0.95, 0.72, 0.11, true) end
+      GameTooltip:Show()
+    end)
     r:SetScript("OnLeave", GameTooltip_Hide)
     rows[i] = r
     return r

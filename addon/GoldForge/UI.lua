@@ -699,8 +699,8 @@ local function buildSniperPage(parent, mode)
           d.days or 0), 0.91, 0.69, 0.23, true)
       end
       if d.belowFloor then
-        GameTooltip:AddLine(string.format("The resell price is under your Post minimum (%d%% of value): Post will keep it in your bags unless you lower that minimum.",
-          FF.db.post.floorPct), 0.94, 0.42, 0.38, true)
+        GameTooltip:AddLine(string.format("The resell price is under your Post minimum (%s, %s): Post will keep it in your bags unless you change that setting.",
+          FF.Money(d.postFloor or 0), d.postFloorSrc == "cost" and "from what this deal costs you" or "from the item's value"), 0.94, 0.42, 0.38, true)
       end
       GameTooltip:AddLine("Click: the listings you'd buy · Right-click: price history", 0.56, 0.56, 0.6)
       GameTooltip:Show()

@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.18.2"
+FF.version = "0.19.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -56,15 +56,21 @@ local DEFAULTS = {
     fastFirst = true,
     autoRescan = false,
   },
-  -- posting and the cancel scan
+  -- posting and the cancel scan. Rules per kind of item (profiles); the rest applies to every item.
   post = {
-    floorPct = 80,          -- never post below this % of the value
-    normalPct = 100,        -- no competition: post at this % of the value
-    maxPct = 150,           -- never post above this % of the value
-    undercut = 1,           -- copper below the cheapest competitor
-    duration = 3,           -- 1 = 2 h, 2 = 8 h, 3 = 24 h on Forever
     minValue = 1000,        -- don't bother with items worth less than this (10s)
     onlyFlipped = false,    -- only post items bought with Gold Forge
+    costDays = 30,          -- average cost uses purchases from this many days back
+    profiles = {
+      -- floorPct: never below this % of value; costPct: never below this % of your average cost (0 = off);
+      -- normalPct: no competition; maxPct: never above; undercut in copper (0 = match the cheapest);
+      -- duration 1 = 2 h, 2 = 8 h, 3 = 24 h; below: keep / floor / normal when the cheapest is under your min;
+      -- baitQty/baitPct: listings this small and this far under the value are ignored as bait (0 = off)
+      commodity = { floorPct = 80, costPct = 115, normalPct = 100, maxPct = 150, undercut = 0, duration = 1, below = "keep", baitQty = 5, baitPct = 50 },
+      gear      = { floorPct = 80, costPct = 120, normalPct = 100, maxPct = 150, undercut = 1, duration = 2, below = "keep", baitQty = 0, baitPct = 50 },
+      recipe    = { floorPct = 80, costPct = 120, normalPct = 100, maxPct = 150, undercut = 1, duration = 2, below = "keep", baitQty = 0, baitPct = 50 },
+      other     = { floorPct = 80, costPct = 115, normalPct = 100, maxPct = 150, undercut = 1, duration = 2, below = "keep", baitQty = 0, baitPct = 50 },
+    },
   },
   flipped = {},             -- itemID -> when we bought it with Gold Forge
   flippedNames = {},        -- item name -> true (sale mails only carry the name)

@@ -21,6 +21,55 @@ function Ledger.AddBuy(deal)
   FF:Fire("FF_LEDGER_CHANGED")
 end
 
+-- ---------- average cost ----------
+-- What you paid per unit, averaged over your counted purchases of the item from the last
+-- "Cost: last days" (Post page). Post never lists under "min % of your cost" of this.
+-- Purchases can be left out on the Earnings page (Costs tab): things bought for your own use,
+-- or a price that crashed so the old cost no longer means anything.
+local costCache, costCacheDays
+FF:On("FF_LEDGER_CHANGED", function() costCache = nil end)
+function Ledger.CostDays() return math.max(1, tonumber(FF.db.post.costDays) or 30) end
+function Ledger.AvgCost(itemID)
+  if not itemID then return nil end
+  local days = Ledger.CostDays()
+  if not costCache or costCacheDays ~= days then
+    costCache, costCacheDays = {}, days
+    local since = time() - days * DAY
+    for _, b in ipairs(db().buys) do
+      if b.itemID and not b.excluded and (b.t or 0) >= since and (b.qty or 0) > 0 and (b.cost or 0) > 0 then
+        local e = costCache[b.itemID]
+        if not e then e = { qty = 0, cost = 0, n = 0 }; costCache[b.itemID] = e end
+        e.qty, e.cost, e.n = e.qty + b.qty, e.cost + b.cost, e.n + 1
+      end
+    end
+  end
+  local e = costCache[itemID]
+  if e and e.qty > 0 then return e.cost / e.qty, e end
+  return nil
+end
+-- count a purchase in the average cost, or leave it out
+function Ledger.SetCounted(buy, counted)
+  buy.excluded = (not counted) or nil
+  FF.Log(string.format("cost: %s %s x%d", counted and "counting" or "leaving out", buy.name or "?", buy.qty or 0))
+  FF:Fire("FF_LEDGER_CHANGED")
+end
+-- forget the cost of an item: every purchase of it so far is left out
+function Ledger.ResetCost(itemID)
+  local n = 0
+  for _, b in ipairs(db().buys) do
+    if b.itemID == itemID and not b.excluded then b.excluded = true; n = n + 1 end
+  end
+  FF.Log(string.format("cost: reset item %s (%d purchases left out)", tostring(itemID), n))
+  FF:Fire("FF_LEDGER_CHANGED")
+end
+-- all purchases, newest first (the stored entries themselves, so they can be changed)
+function Ledger.Buys()
+  local out = {}
+  for _, b in ipairs(db().buys) do out[#out + 1] = b end
+  table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
+  return out
+end
+
 -- read every auction-sale invoice in the mailbox once
 local function scanMail()
   if not GetInboxNumItems then return end
@@ -311,7 +360,7 @@ FF.UI.RegisterPage("earnings", function(parent)
   recent:SetPoint("TOPLEFT", 20, -360); recent:SetPoint("BOTTOMRIGHT", -20, 34)
   opts.tab = opts.tab or "byitem"
   local tabs = {}
-  for i, tdef in ipairs({ { "byitem", "By item" }, { "recent", "Recent" } }) do
+  for i, tdef in ipairs({ { "byitem", "By item" }, { "recent", "Recent" }, { "costs", "Costs" } }) do
     local b = button(recent, tdef[2], 80, 22, "ghost", function() opts.tab = tdef[1]; page:Refresh() end)
     b:SetPoint("TOPLEFT", 12 + (i - 1) * 86, -8)
     b.key = tdef[1]
@@ -337,6 +386,85 @@ FF.UI.RegisterPage("earnings", function(parent)
       cells[i][c] = cf
     end
   end
+  -- columns for "Costs": every purchase, with buttons to leave it out of the average cost
+  local CCOLS = { { "Purchase", 0, "LEFT" }, { "Per unit", 90 }, { "Avg cost now", 110 } }
+  local BTNS = 180
+  local costHeads, costRows = {}, {}
+  local costPage = 1
+  for i, c in ipairs(CCOLS) do
+    local h = text(recent, 11, COL.muted, nil, true); h:SetJustifyH(c[3] or "RIGHT"); h:SetText(c[1])
+    costHeads[i] = h
+  end
+  local costTip = K.explain(costHeads[3], "Avg cost now", "What Post counts as your cost for this item: the average per unit of its counted purchases from the last 'Cost: last days' (Post page).")
+  for i = 1, NLINES do
+    local r = CreateFrame("Frame", nil, recent)
+    r:SetHeight(20); r:SetPoint("TOPLEFT", 0, -40 - i * 20); r:SetPoint("RIGHT", recent, "RIGHT")
+    r.cells = {}
+    for c = 1, #CCOLS do
+      local cf = text(r, 11, COL.text); cf:SetJustifyH(CCOLS[c][3] or "RIGHT")
+      r.cells[c] = cf
+    end
+    r.toggle = button(r, "Counted", 84, 18, "ghost", function()
+      if r.buy then Ledger.SetCounted(r.buy, r.buy.excluded == true) end
+    end)
+    r.toggle:SetPoint("RIGHT", -100, 0)
+    r.reset = button(r, "Reset item", 82, 18, "ghost", function()
+      if r.buy and r.buy.itemID then Ledger.ResetCost(r.buy.itemID) end
+    end)
+    r.reset:SetPoint("RIGHT", -12, 0)
+    K.explain(r.toggle, "Counted / Left out", "Click to switch. Leave out purchases you made for your own use, so they don't change the cost Post uses.")
+    K.explain(r.reset, "Reset item", "Leave out every purchase of this item so far, for example after its price crashed. New purchases count again.")
+    costRows[i] = r
+  end
+  local prevPage = button(recent, "<", 24, 20, "ghost", function() costPage = math.max(1, costPage - 1); page:Refresh() end)
+  local nextPage = button(recent, ">", 24, 20, "ghost", function() costPage = costPage + 1; page:Refresh() end)
+  nextPage:SetPoint("TOPRIGHT", -12, -9); prevPage:SetPoint("RIGHT", nextPage, "LEFT", -4, 0)
+  local function layoutCostCols()
+    local width = recent:GetWidth() - 28 - BTNS
+    local x = 14
+    for c, col in ipairs(CCOLS) do
+      local w = c == 1 and math.max(140, width - CCOLS[2][2] - CCOLS[3][2]) or col[2]
+      costHeads[c]:ClearAllPoints(); costHeads[c]:SetPoint("TOPLEFT", x, -40); costHeads[c]:SetWidth(w - 6)
+      for i = 1, NLINES do
+        local cf = costRows[i].cells[c]
+        cf:ClearAllPoints(); cf:SetPoint("LEFT", x, 0); cf:SetWidth(w - 6)
+      end
+      x = x + w
+    end
+  end
+  local function showCosts(fit)
+    layoutCostCols()
+    local buys = Ledger.Buys()
+    local pages = math.max(1, math.ceil(#buys / fit))
+    costPage = math.min(costPage, pages)
+    local since = time() - Ledger.CostDays() * DAY
+    note:ClearAllPoints(); note:SetPoint("RIGHT", prevPage, "LEFT", -8, 0)
+    note:SetText(#buys > 0 and string.format("Page %d/%d · avg cost = counted purchases from the last %d days", costPage, pages, Ledger.CostDays()) or "")
+    prevPage:SetShown(pages > 1); nextPage:SetShown(pages > 1)
+    for i = 1, NLINES do
+      local r = costRows[i]
+      local b = buys[(costPage - 1) * fit + i]
+      r.buy = b
+      r:SetShown(i <= fit and (b ~= nil or i == 1))
+      if b then
+        local old = (b.t or 0) < since
+        local unit = (b.qty or 0) > 0 and b.cost / b.qty or 0
+        local avg = b.itemID and Ledger.AvgCost(b.itemID)
+        r.cells[1]:SetText(string.format("|cffa1a1a6%s|r   %s%s%s", date("%d %b %H:%M", b.t or 0), b.name or "?",
+          (b.qty or 0) > 1 and (" x" .. b.qty) or "", old and "  |cff6e6e73(too old to count)|r" or ""))
+        r.cells[1]:SetTextColor(unpack(b.excluded and COL.dim or COL.text))
+        r.cells[2]:SetText(FF.Money(unit))
+        r.cells[3]:SetText(avg and FF.Money(avg) or "|cff6e6e73-|r")
+        r.toggle:SetLabel(b.excluded and "Left out" or "Counted"); r.toggle:SetStyle(b.excluded and "ghost" or "primary")
+        r.toggle:Show(); r.reset:Show()
+      else
+        r.cells[1]:SetText("|cff6e6e73No purchases recorded yet. Buys made with Gold Forge show here.|r")
+        r.cells[2]:SetText(""); r.cells[3]:SetText("")
+        r.toggle:Hide(); r.reset:Hide()
+      end
+    end
+  end
+
   local function layoutItemCols()
     local width = recent:GetWidth() - 28
     local fixed = 0
@@ -366,15 +494,24 @@ FF.UI.RegisterPage("earnings", function(parent)
     cards[4].v:SetText(tostring(tot.sales))
     drawChart(days)
     for _, b in ipairs(tabs) do b:SetStyle(b.key == opts.tab and "primary" or "ghost") end
-    local byItem = opts.tab == "byitem"
+    local byItem, costs = opts.tab == "byitem", opts.tab == "costs"
     for _, h in ipairs(heads) do h:SetShown(byItem) end
+    for _, h in ipairs(costHeads) do h:SetShown(costs) end
+    costTip:SetShown(costs)
+    if not costs then
+      for _, r in ipairs(costRows) do r:Hide() end
+      prevPage:Hide(); nextPage:Hide()
+      note:ClearAllPoints(); note:SetPoint("TOPRIGHT", -14, -14)
+    end
     -- only as many rows as fit in the card at this window size
-    local fit = math.max(1, math.min(NLINES, math.floor((recent:GetHeight() - (byItem and 48 or 30)) / 20)))
+    local fit = math.max(1, math.min(NLINES, math.floor((recent:GetHeight() - ((byItem or costs) and 48 or 30)) / 20)))
     for i = 1, NLINES do
-      lines[i]:SetShown(not byItem and i <= fit)
+      lines[i]:SetShown(not byItem and not costs and i <= fit)
       for _, cf in ipairs(cells[i]) do cf:SetShown(byItem and i <= fit) end
     end
-    if byItem then
+    if costs then
+      showCosts(fit)
+    elseif byItem then
       layoutItemCols()
       local items = Ledger.ByItem()
       note:SetText(#items > 0 and string.format("All time · %d items · sales matched to purchases by name · %d expired auctions (deposit lost)",

@@ -190,11 +190,13 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
 - **Simple mat flips:** press **Scan** at the auction house. It takes the materials with the most gold traded per
   day (or one of your lists) and finds each one's **floor** (cheapest listing) and **shelf** (the first price holding
   at least *Shelf % of AH* of all units listed, and at least *Shelf min units*; prices within 1% count as one).
-  The plan buys the listings under the shelf and posts them again one step under it. Each unit brings the post
+  The plan buys the listings under the shelf and posts them again at or just under it (the Post page's
+  *Undercut* for commodities: 0 means the shelf price itself). Each unit brings the post
   price x 0.95 after the 5% AH cut (x 0.85 at Blackwater); the deposit is subtracted too. Each row shows the floor, shelf, units
   on the shelf, how many to buy, the **total cost**, the post price, profit and ROI. *Flip* rows pass your
   *Min profit*, *Min ROI %*, *Budget* and *Max days* (of region sales). Buy is one click, then Confirm. Collect
-  the mail and post on the **Post** page, which posts one step under the cheapest other listing: the shelf.
+  the mail and post on the **Post** page, which prices against the cheapest other listing: the shelf. A plan whose
+  post price is under the Post page minimum (including *Min % of your cost*) shows as "postmin", not as a flip.
   *Most traded materials* checks the top 100 (*Top materials*). Ready-made groups: **Leather & hides** (15),
   **Cloth & bolts** (12), **Herbs** (28, Peacebloom to Black Lotus), **Ore, bars & stone** (26), **Enchanting** (24 dusts,
   essences and shards) and **Elementals** (17), or **All groups** (122) in one scan. Item IDs checked against Wowhead's
@@ -204,12 +206,24 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   shows My mats with the new item (checked straight away when the AH is open). **+** on a row adds it without
   leaving the page; **x** removes an item from My mats. On *Most traded materials*, **x** hides an item you never
   want to flip; **Unhide** brings them back. Every add is written to the log (`/gf log`).
-- **Post:** *Scan bags* prices everything worth selling against the competition: undercut the cheapest by
-  your undercut amount, never below *Min % of value* or a vendor's price, never above *Max % of value*, and at
-  *Normal %* when nobody else sells it. Then **Post next** posts one item per click (Blizzard requires a click
-  per post). *Only items I flipped* limits it to things you bought with Gold Forge.
+- **Post:** *Scan bags* prices everything worth selling against the competition. Then **Post next** posts one item
+  per click (Blizzard requires a click per post). *Only items I flipped* limits it to things you bought with Gold Forge.
+  Every item in your bags shows up: items the game won't let you list are shown as *Kept* with the reason.
+  - **Settings per kind of item:** pick **Commodities**, **Gear**, **Recipes** or **Everything else** in *Settings for*;
+    the fields next to it change that kind's rules. Commodities start at 2 h auctions and *Undercut 0* (the same price
+    as the cheapest, which avoids 1-copper undercut wars); the others at 1 copper under. Your old settings carried over.
+  - **The price:** just under (or at) the cheapest real listing, never above *Max % of value*, at *Normal %* when nobody
+    else sells it, and never below your **minimum**: the higher of *Min % of value* and **Min % of your cost**
+    (115% for commodities, 120% for gear and recipes; 0 turns it off). So a flip is never posted at a loss.
+  - **When the cheapest is under your minimum:** *keep in bags* (no deposit wasted), *post at min*, or *post at normal*.
+  - **Bait guard:** a few units listed far under the value are often bait. Listings of at most *Bait: max units*
+    (5 for commodities, off for the rest) under *Bait: under % of value* (50%) are ignored when pricing, up to 3
+    prices; hover a row to see what was ignored. If there is nothing but small cheap listings, they count as real.
+  - **Your cost:** the average per unit of your purchases made with Gold Forge in the last *Cost: last days* (30).
+    Hover a row to see it and which rule set the minimum. Manage it on **Earnings → Costs**.
 - **Cancel scan:** *Scan my auctions* checks each of your auctions against the competition and lists the
-  undercut ones (or says to keep it up if the competitor is below your minimum). **Cancel next** cancels one
+  undercut ones (or says to keep it up if reposting would go under your minimum or your cost). It uses the same
+  settings per kind of item as Post, bait guard included. **Cancel next** cancels one
   per click; the items go to your mailbox, ready to post again.
 - **Earnings:** what you've spent on flips and earned from sales, per day (green and red bars) with a gold
   line for your running profit; 7 days / 30 days / all time, optionally only items you flipped. Purchases are
@@ -219,6 +233,10 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   vendor: guaranteed profit, no reselling. Uses the game's own vendor prices, so it works without TSM.
 - **Earnings, By item:** for every item you flipped: units bought and sold, average cost, spent, earned and profit on
   the units that sold. Sales are matched to purchases by item name.
+- **Earnings, Costs:** every purchase, with what it cost per unit and the item's average cost now (what Post uses).
+  **Counted / Left out** switches one purchase (leave out things you bought for your own use); **Reset item** leaves
+  out every purchase of that item so far, for example after its price crashed. This only changes the cost Post uses,
+  not your Earnings totals.
 - **Lists:** your own groups of items ("My herbs", "Recipes that sell"). Add items by clicking the box and
   shift-clicking items, dragging them onto it, or typing an item ID. Every sniper's *Scan scope* offers your lists:
   only those items are checked, so the scan is fast and has no noise.

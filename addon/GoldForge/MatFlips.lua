@@ -192,11 +192,11 @@ function Mats.Evaluate(row, ladder)
     return row
   end
 
-  -- what you'd post at: one step (your Post page undercut) under the next listing you don't buy,
-  -- never above what the Post page allows (max % of value) or what a vendor charges
-  local post = FF.db.post
+  -- what you'd post at: your Post page undercut (Commodities settings; 0 = the same price) under the
+  -- next listing you don't buy, never above what the Post page allows (max % of value) or what a vendor charges
+  local post = FF.Post.Profile("commodity")
   local cut = FF.Sniper.Cut()
-  local step = math.max(1, post.undercut or 1)
+  local step = math.max(0, post.undercut or 0)
   local cap = math.floor(row.value * post.maxPct / 100)
   local vendorBuy = FF.Raw("vendorBuy", id)
   if vendorBuy and vendorBuy > 0 and vendorBuy - 1 < cap then cap = vendorBuy - 1; row.vendorCap = vendorBuy end
@@ -242,11 +242,13 @@ function Mats.Evaluate(row, ladder)
   row.cut = cut
   row.days = best.units / row.soldPerDay
 
-  local postMin = row.value * post.floorPct / 100
+  -- Post's minimum: the higher of min % of value and min % of what you paid (here: this plan's cost per unit)
+  local postMin, minSrc = FF.Post.Floor(post, row.value, best.cost / best.units)
   if best.sell < postMin then
     row.verdict = "postmin"
-    row.why = string.format("You'd post at %s, under your Post page minimum (%d%% of value = %s): Post would keep it in your bags.",
-      FF.Money(best.sell), post.floorPct, FF.Money(postMin))
+    row.why = string.format("You'd post at %s, under your Post page minimum for commodities (%s = %s): %s",
+      FF.Money(best.sell), FF.Post.FloorText(post, minSrc, best.cost / best.units), FF.Money(postMin),
+      post.below == "keep" and "Post would keep it in your bags." or "Post would list it above the shelf, where it sells slowly.")
   elseif row.profit <= 0 then
     row.verdict = "small"
     row.why = "No profit: what's under the shelf costs more than it earns at the shelf after the AH cut and the deposit."
@@ -618,7 +620,7 @@ FF.UI.RegisterPage("mats", function(parent)
   K.explain(banner, "How Simple mat flips work",
     "Floor = the cheapest listing. Shelf = the first price where a big pile sits: at least 'Shelf % of AH' of all "
     .. "units listed (and at least 'Shelf min units'). Listings within 1% of each other count as one price.\n\n"
-    .. "The plan buys the listings under the shelf and posts them again one step (your Post page undercut) under the "
+    .. "The plan buys the listings under the shelf and posts them again at your Post page undercut for commodities (0 = the same price) under the "
     .. "shelf. Each unit brings the post price minus the AH cut: x 0.95 at the faction auction houses, x 0.85 at "
     .. "Blackwater. Profit also subtracts the deposit.\n\n"
     .. "Buy is one click, then Confirm (the game shows the real total first). Collect the mail, then post on the "
@@ -654,7 +656,7 @@ FF.UI.RegisterPage("mats", function(parent)
     { "On shelf", 54, nil, "How many units sit on the shelf. A big shelf takes long to sell through, so your posts under it sell first." },
     { "Buy", 46, nil, "How many units the plan buys: the cheapest listings under the shelf, within your budget and max days." },
     { "Total cost", 74, nil, "What buying the plan costs in total: every unit you'd buy at its listed price. The deposit for posting again comes on top (it's in Profit)." },
-    { "Sell at", 68, nil, "What you'd post at: one step (your Post page undercut) under the shelf, or under the next listing you don't buy." },
+    { "Sell at", 68, nil, "What you'd post at: your Post page undercut for commodities under the shelf (0 = the shelf price), or under the next listing you don't buy." },
     { "Profit", 74, nil, "Profit if everything sells at 'Sell at': after the AH cut (5%, Blackwater 15%) and the deposit." },
     { "ROI", 42, nil, "Profit as a % of what you spend." },
     { "Verdict", 80, nil, "Flip = worth doing. Too small = under your min profit or ROI. Over limits = even the cheapest listing is over your budget or max days. Under Post min = the Post page wouldn't post that low. At the shelf = nothing cheaper to buy. No shelf = no big pile to post under." },
@@ -793,7 +795,7 @@ FF.UI.RegisterPage("mats", function(parent)
     local cut = FF.Sniper.Cut()
     bLine:SetText(string.format("Shelf = first price with %d%% of the units listed (min %d).  You get the post price x %.2f after the %d%% AH cut.",
       cfg().shelfPct, cfg().shelfMin, 1 - cut, cut * 100 + 0.5))
-    bWhy:SetText("Buy what's under the shelf, collect the mail, then post on the Post page: it posts one step under the shelf.  (hover for more)")
+    bWhy:SetText("Buy what's under the shelf, collect the mail, then post on the Post page: it posts at or just under the shelf.  (hover for more)")
 
     local width = scroll:GetWidth()
     local cx = colX(width)
@@ -857,7 +859,7 @@ FF.UI.RegisterPage("mats", function(parent)
           end
           if d.capped then
             table.insert(parts, d.vendorCap and ("|cffe0605aA vendor sells it for " .. FF.Money(d.vendorCap) .. ", so the post price stays under that.|r")
-              or string.format("|cffe0605aThe post price is capped at your Post page max (%d%% of value = %s).|r", FF.db.post.maxPct, FF.Money(d.value * FF.db.post.maxPct / 100)))
+              or string.format("|cffe0605aThe post price is capped at your Post page max for commodities (%d%% of value = %s).|r", FF.Post.Profile("commodity").maxPct, FF.Money(d.value * FF.Post.Profile("commodity").maxPct / 100)))
           end
           if d.limit then
             table.insert(parts, d.limit == "budget" and "Stopped at your budget: more is listed under the shelf."
