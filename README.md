@@ -316,7 +316,7 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   resell at the current pace, and the price gap (with a small bar). *Alerts* plays a sound and flashes new deals
   (and the taskbar icon when WoW is in the background).
 - **Window:** drag the bottom-right corner to resize; the size is remembered. Two looks: **solid** dark charcoal
-  (the default) or **glass**, see-through black: `/gf style` switches, then `/reload`. The header shows your faction,
+  or **glass**, see-through black (the default): `/gf style` switches, then `/reload`. The header shows your faction,
   the region, how old the TSM prices are (green, gold after 1 hour, red after 2) and your gold.
 - **Deal rows** have two lines: the item, and under it a **risk** tag (*low*, *medium* or *high*: high when it takes more
   than 3 days of region sales to resell, under 30% of auctions sell, or the resell price is under your Post minimum),

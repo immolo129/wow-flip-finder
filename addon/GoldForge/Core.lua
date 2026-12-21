@@ -1,13 +1,13 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.24.0"
+FF.version = "0.24.1"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
   tooltip = true,
   mailFilter = "all",
-  theme = "solid",          -- window look: "solid" (dark charcoal) or "glass" (see-through black); /gf style       -- the mailbox helper collects: all / sale / bought / cancelled / expired
+  theme = "glass",          -- window look: "glass" (see-through black, the player's choice) or "solid" (dark charcoal); /gf style       -- the mailbox helper collects: all / sale / bought / cancelled / expired
   showOnAH = true,
   replaceAH = true,
   alerts = { sound = true, flash = true },   -- new deal: sound, row flash, taskbar flash     -- Gold Forge takes the place of Blizzard's auction house window

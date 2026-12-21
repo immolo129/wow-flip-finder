@@ -23,7 +23,7 @@ local COL = {
   goldText = { 0.12, 0.08, 0.02 },      -- text on gold
   green = { 0.42, 0.82, 0.48 }, red = { 0.94, 0.42, 0.38 },
 }
--- Two looks (/gf style): "solid" dark charcoal panels (the default) or "glass", see-through black.
+-- Two looks (/gf style): "glass", see-through black (the default, the player's choice) or "solid" dark charcoal.
 -- The chosen one is copied into COL before the window is built, so a change shows after /reload.
 local THEMES = {
   solid = { bg = { 0.067, 0.067, 0.075, 0.97 }, side = { 0.045, 0.045, 0.05, 0.98 }, card = { 0.10, 0.10, 0.11, 0.96 },
@@ -33,10 +33,14 @@ local THEMES = {
 }
 UI.THEMES = THEMES
 function UI.ApplyTheme(name)
-  local t = THEMES[name] or THEMES.solid
+  local t = THEMES[name] or THEMES.glass
   for k, v in pairs(t) do for i = 1, 4 do COL[k][i] = v[i] end end
 end
-FF:On("FF_READY", function() UI.ApplyTheme(FF.db.theme) end)
+FF:On("FF_READY", function()
+  -- 0.24.0 made "solid" the default by mistake: back to the see-through black once
+  if not FF.db.themeV2 then FF.db.theme = "glass"; FF.db.themeV2 = true end
+  UI.ApplyTheme(FF.db.theme)
+end)
 
 -- Inter (SIL Open Font License, see Media/FONTS-LICENSE.txt); the game's font if it can't load
 local FONT = "Interface\\AddOns\\GoldForge\\Media\\Inter-Regular.ttf"
