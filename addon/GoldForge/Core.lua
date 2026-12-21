@@ -1,12 +1,13 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.23.0"
+FF.version = "0.24.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
   tooltip = true,
-  mailFilter = "all",       -- the mailbox helper collects: all / sale / bought / cancelled / expired
+  mailFilter = "all",
+  theme = "solid",          -- window look: "solid" (dark charcoal) or "glass" (see-through black); /gf style       -- the mailbox helper collects: all / sale / bought / cancelled / expired
   showOnAH = true,
   replaceAH = true,
   alerts = { sound = true, flash = true },   -- new deal: sound, row flash, taskbar flash     -- Gold Forge takes the place of Blizzard's auction house window
@@ -264,6 +265,11 @@ SlashCmdList.GOLDFORGE = function(msg)
       FF.Print("  " .. line)
       FF.Log("perf " .. line)
     end
+  elseif cmd == "style" then
+    local want = (rest or ""):lower()
+    if want ~= "solid" and want ~= "glass" then want = FF.db.theme == "glass" and "solid" or "glass" end
+    FF.db.theme = want
+    FF.Print("window style: " .. want .. ". Type /reload to see it.")
   elseif cmd == "macros" then
     FF.Session.PrintMacros()
   elseif cmd == "next" then
@@ -273,6 +279,6 @@ SlashCmdList.GOLDFORGE = function(msg)
   elseif cmd == "log" then
     for i = math.max(1, #FF.db.log - 15), #FF.db.log do FF.Print(FF.db.log[i]) end
   else
-    FF.Print("/gf  open or close · /gf item [item]  price history · /gf minimap  show/hide the minimap button · /gf tooltip  tooltip lines on/off · /gf debug [item]  raw TSM values · /gf log  recent log · /gf macros  ready-made macros · /gf perf  lag meter")
+    FF.Print("/gf  open or close · /gf item [item]  price history · /gf minimap  show/hide the minimap button · /gf tooltip  tooltip lines on/off · /gf debug [item]  raw TSM values · /gf log  recent log · /gf macros  ready-made macros · /gf style  solid or see-through window · /gf perf  lag meter")
   end
 end

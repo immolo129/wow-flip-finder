@@ -455,13 +455,16 @@ FF.UI.RegisterPage("post", function(parent)
   -- list
   local list = box(page, COL.card, COL.line)
   list:SetPoint("TOPLEFT", 20, -290); list:SetPoint("BOTTOMRIGHT", -20, 34)
-  local COLS = { { "Item", 200, "LEFT" }, { "Qty", 40 }, { "Cheapest", 86 }, { "Post at", 86 }, { "Deposit", 70 }, { "", 170, "LEFT" } }
+  -- two-line rows: the item and which settings it uses; a status tag and why
+  local PRH = 40
+  local COLS = { { "Item", 230, "LEFT" }, { "Status", 220, "LEFT" }, { "Qty", 40 }, { "Cheapest", 86 }, { "Post at", 92 }, { "Deposit", 70 } }
   local x = 14
   for _, c in ipairs(COLS) do
     local h = text(list, 11, COL.muted, nil, true); h:SetWidth(c[2] - 6); h:SetJustifyH(c[3] or "RIGHT")
-    h:SetPoint("TOPLEFT", x + (c[1] == "Item" and 30 or 0) + (c[3] == "LEFT" and c[1] ~= "Item" and 10 or 0), -12); h:SetText(c[1])
+    h:SetPoint("TOPLEFT", x + (c[1] == "Item" and 34 or 0) + (c[1] == "Status" and 10 or 0), -12); h:SetText(c[1])
     local POST_TIPS = {
-      Item = "Items from your bags that can go on the auction house.",
+      Item = "Items from your bags that can go on the auction house. Under the name: which Post settings it uses and your cost.",
+      Status = "ready: one click posts it. kept: it stays in your bags (the reason is underneath; hover for more). posted: done.",
       Qty = "How many you'd post (stacks of the same item are combined).",
       Cheapest = "The cheapest listing by someone else right now.",
       ["Post at"] = "The price per item Gold Forge would post at: just under the cheapest real listing (bait ignored), never under your minimum (min % of value or min % of your cost) and never over your max %.",
@@ -477,29 +480,41 @@ FF.UI.RegisterPage("post", function(parent)
   scroll:SetScrollChild(content); scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(s, delta)
     local max = math.max(0, content:GetHeight() - s:GetHeight())
-    s:SetVerticalScroll(math.min(max, math.max(0, s:GetVerticalScroll() - delta * K.ROW_H * 2)))
+    s:SetVerticalScroll(math.min(max, math.max(0, s:GetVerticalScroll() - delta * PRH * 2)))
   end)
   local empty = text(list, 12, COL.dim); empty:SetPoint("CENTER")
   local rows = {}
   local function row(i)
     if rows[i] then return rows[i] end
     local r = CreateFrame("Button", nil, content)
-    r:SetHeight(K.ROW_H); r:SetPoint("TOPLEFT", 0, -(i - 1) * K.ROW_H); r:SetPoint("RIGHT", content, "RIGHT")
-    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(22, 22); r.icon:SetPoint("LEFT", 13, 0)
+    r:SetHeight(PRH); r:SetPoint("TOPLEFT", 0, -(i - 1) * PRH); r:SetPoint("RIGHT", content, "RIGHT")
+    r.hl = r:CreateTexture(nil, "BACKGROUND"); r.hl:SetAllPoints(); r.hl:SetColorTexture(1, 1, 1, 0.035); r.hl:Hide()
+    r.sep = r:CreateTexture(nil, "BACKGROUND"); r.sep:SetColorTexture(unpack(COL.line)); r.sep:SetHeight(1)
+    r.sep:SetPoint("BOTTOMLEFT", 12, 0); r.sep:SetPoint("BOTTOMRIGHT", -12, 0)
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(26, 26); r.icon:SetPoint("LEFT", 13, 0)
     r.cells = {}
     local cx = 14
     for c, col in ipairs(COLS) do
-      local fs = text(r, c == 6 and 10 or 12, c == 6 and COL.muted or COL.text)
-      fs:SetWidth(col[2] - 6 - (c == 1 and 30 or 0)); fs:SetJustifyH(col[3] or "RIGHT")
-      fs:SetPoint("LEFT", cx + (c == 1 and 30 or 0) + (c == 6 and 10 or 0), 0)
+      local fs = text(r, c == 5 and 13 or 12, COL.text, nil, c == 5)
+      fs:SetWidth(col[2] - 6 - (c == 1 and 34 or 0) - (c == 2 and 10 or 0)); fs:SetJustifyH(col[3] or "RIGHT")
+      if c <= 2 then fs:SetPoint("TOPLEFT", cx + (c == 1 and 34 or 10), -7) else fs:SetPoint("LEFT", cx, 0) end
       r.cells[c] = fs
       cx = cx + col[2]
     end
-    r.btn = button(r, "Post", 86, 22, "primary", function() if r.data then Post.Do(r.data) end end)
+    -- second lines: the settings used under the item, the reason under the status
+    r.sub = text(r, 10, COL.dim); r.sub:SetPoint("TOPLEFT", r.cells[1], "BOTTOMLEFT", 0, -3); r.sub:SetWidth(COLS[1][2] - 40)
+    r.sub:SetJustifyH("LEFT")
+    r.why = text(r, 10, COL.muted); r.why:SetPoint("TOPLEFT", r.cells[2], "BOTTOMLEFT", 0, -3); r.why:SetWidth(COLS[2][2] - 16)
+    r.why:SetJustifyH("LEFT")
+    -- the status tag: a tinted box behind the word
+    r.tag = r:CreateTexture(nil, "BACKGROUND", nil, 2); r.tag:SetHeight(15)
+    r.tag:SetPoint("LEFT", r.cells[2], "LEFT", -5, 0)
+    r.btn = button(r, "Post", 86, 24, "primary", function() if r.data then Post.Do(r.data) end end)
     r.btn:SetPoint("RIGHT", -12, 0)
     r:SetScript("OnEnter", function(s)
       local d = s.data
       if not d then return end
+      s.hl:Show()
       GameTooltip:SetOwner(s, "ANCHOR_RIGHT")
       GameTooltip:SetHyperlink(d.link or ("item:" .. d.itemID))
       if d.why then GameTooltip:AddLine(" "); GameTooltip:AddLine(d.why, 0.95, 0.72, 0.11, true) end
@@ -512,11 +527,14 @@ FF.UI.RegisterPage("post", function(parent)
       end
       GameTooltip:Show()
     end)
-    r:SetScript("OnLeave", GameTooltip_Hide)
+    r:SetScript("OnLeave", function(s) s.hl:Hide(); GameTooltip_Hide() end)
     rows[i] = r
     return r
   end
 
+  -- the status word and its colour per state
+  local TAG = { checking = { "checking", COL.muted }, ready = { "ready", COL.green }, posting = { "posting", COL.gold },
+                posted = { "posted", COL.green }, skip = { "kept", COL.red }, warn = { "confirm", COL.gold } }
   local LABEL = { checking = { "Wait…", "ghost" }, ready = { "Post", "primary" }, posting = { "Posting…", "ghost" },
                   posted = { "Posted", "done" }, skip = { "Kept", "bad" }, warn = { "Confirm", "primary" } }
   function page:Refresh()
@@ -535,18 +553,26 @@ FF.UI.RegisterPage("post", function(parent)
       r.data = d
       r.icon:SetTexture(C_Item.GetItemIconByID(d.itemID))
       r.cells[1]:SetText(FF.QualityColor(d.quality) .. (d.name or "?") .. "|r")
-      r.cells[2]:SetText(tostring(d.qty))
-      r.cells[3]:SetText(d.state == "checking" and "…" or (d.lowest and FF.Money(d.lowest) or "none"))
-      r.cells[4]:SetText(d.price and FF.Money(d.price) or "-")
-      r.cells[5]:SetText(d.deposit and FF.Money(d.deposit) or "-")
-      r.cells[6]:SetText(d.note or "")
+      local sub = { d.profileKey and Post.ProfileName(d.profileKey) or (d.reason and "can't be listed") or "" }
+      if d.avgCost then table.insert(sub, "cost " .. FF.Money(d.avgCost)) end
+      if d.moved then table.insert(sub, "moved") end
+      if d.transfer then table.insert(sub, "transfer") end
+      r.sub:SetText(table.concat(sub, " · "))
+      local tag = TAG[d.state] or TAG.checking
+      r.cells[2]:SetText(tag[1]); r.cells[2]:SetTextColor(unpack(tag[2]))
+      r.tag:SetColorTexture(tag[2][1], tag[2][2], tag[2][3], 0.16); r.tag:SetWidth(r.cells[2]:GetStringWidth() + 10)
+      r.why:SetText(d.note or "")
+      r.cells[3]:SetText(tostring(d.qty))
+      r.cells[4]:SetText(d.state == "checking" and "…" or (d.lowest and FF.Money(d.lowest) or "none"))
+      r.cells[5]:SetText(d.price and FF.Money(d.price) or "-")
+      r.cells[6]:SetText(d.deposit and FF.Money(d.deposit) or "-")
       local l = LABEL[d.state] or LABEL.checking
       r.btn:SetLabel(l[1]); r.btn:SetStyle(l[2])
       r.btn:SetEnabled(d.state == "ready" or d.state == "warn")
       r:Show()
     end
     for i = #Post.rows + 1, #rows do rows[i]:Hide(); rows[i].data = nil end
-    content:SetHeight(math.max(1, #Post.rows * K.ROW_H))
+    content:SetHeight(math.max(1, #Post.rows * PRH))
     empty:SetShown(#Post.rows == 0)
     empty:SetText(Post.state == "Nothing to post" and "Nothing in your bags matches these settings." or "Press Scan bags to price what you can sell.")
   end

@@ -23,6 +23,21 @@ local COL = {
   goldText = { 0.12, 0.08, 0.02 },      -- text on gold
   green = { 0.42, 0.82, 0.48 }, red = { 0.94, 0.42, 0.38 },
 }
+-- Two looks (/gf style): "solid" dark charcoal panels (the default) or "glass", see-through black.
+-- The chosen one is copied into COL before the window is built, so a change shows after /reload.
+local THEMES = {
+  solid = { bg = { 0.067, 0.067, 0.075, 0.97 }, side = { 0.045, 0.045, 0.05, 0.98 }, card = { 0.10, 0.10, 0.11, 0.96 },
+            field = { 0.15, 0.15, 0.16, 1 }, line = { 1, 1, 1, 0.07 }, line2 = { 1, 1, 1, 0.14 } },
+  glass = { bg = { 0, 0, 0, 0.78 }, side = { 0, 0, 0, 0.45 }, card = { 0.04, 0.04, 0.04, 0.55 },
+            field = { 0.10, 0.10, 0.10, 0.80 }, line = { 1, 1, 1, 0.08 }, line2 = { 1, 1, 1, 0.16 } },
+}
+UI.THEMES = THEMES
+function UI.ApplyTheme(name)
+  local t = THEMES[name] or THEMES.solid
+  for k, v in pairs(t) do for i = 1, 4 do COL[k][i] = v[i] end end
+end
+FF:On("FF_READY", function() UI.ApplyTheme(FF.db.theme) end)
+
 -- Inter (SIL Open Font License, see Media/FONTS-LICENSE.txt); the game's font if it can't load
 local FONT = "Interface\\AddOns\\GoldForge\\Media\\Inter-Regular.ttf"
 local FONT_B = "Interface\\AddOns\\GoldForge\\Media\\Inter-SemiBold.ttf"
@@ -349,17 +364,28 @@ local function daysOf(d) local s = soldOf(d); return s and s > 0 and d.buy / s o
 local DEAL_COLS = {
   { key = "name", label = "Item", width = 0, align = "LEFT", sort = function(d) return d.name or "" end },
   { key = "buy", label = "Qty", width = 42, sort = function(d) return d.buy end },
-  { key = "top", label = "Pay up to", width = 74, sort = function(d) return d.top end },
-  { key = "cost", label = "Cost", width = 74, sort = function(d) return d.cost end },
-  { key = "sell", label = "Sell at", width = 74, sort = function(d) return d.sell end },
-  { key = "profit", label = "Profit", width = 78, sort = function(d) return d.profit end },
-  { key = "roi", label = "ROI", width = 46, sort = function(d) return d.roi end },
-  { key = "sold", label = "Sold/day", width = 54, sort = soldOf },
-  { key = "chance", label = "Sell %", width = 48, sort = chanceOf },
-  { key = "days", label = "Days", width = 44, sort = daysOf },
-  { key = "gap", label = "Gap", width = 66, sort = function(d) return d.gap end },
+  { key = "top", label = "Pay up to", width = 68, sort = function(d) return d.top end },
+  { key = "cost", label = "Cost", width = 70, sort = function(d) return d.cost end },
+  { key = "sell", label = "Sell at", width = 68, sort = function(d) return d.sell end },
+  { key = "profit", label = "Profit", width = 74, sort = function(d) return d.profit end },
+  { key = "roi", label = "ROI", width = 44, sort = function(d) return d.roi end },
+  { key = "sold", label = "Sold/day", width = 50, sort = soldOf },
+  { key = "chance", label = "Sell %", width = 44, sort = chanceOf },
+  { key = "days", label = "Days", width = 40, sort = daysOf },
+  { key = "gap", label = "Gap", width = 52, sort = function(d) return d.gap end },
 }
-local BTN_W, PAD, ICON = 100, 14, 30
+local BTN_W, PAD, ICON = 156, 14, 34
+local DROW_H = 40   -- deal rows: the item name and a line under it (risk, amount, price each)
+-- how risky a deal is to resell: slow to sell, rarely sells, or under your Post minimum
+local function riskOf(d)
+  local days, chance = daysOf(d), d.stats and d.stats.saleRate
+  if d.belowFloor or (days and days > 3) or (chance and chance < 0.3) then return "HIGH RISK", COL.red end
+  if (days and days > 1) or (chance and chance < 0.6) then return "MEDIUM RISK", COL.gold end
+  return "LOW RISK", COL.green
+end
+-- deals you skipped stay hidden until /reload (per item and price)
+local skipped = {}
+local function skipKey(d) return tostring(d.itemID) .. ":" .. tostring(d.top) end
 -- what each sniper column means (shown when hovering the column header)
 local DEAL_TIPS = {
   name = "The item. Click a row to see the listings you'd buy and the next sellers. Right-click: price history.",
@@ -585,7 +611,7 @@ local function buildSniperPage(parent, mode)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(s, delta)
     local max = math.max(0, content:GetHeight() - s:GetHeight())
-    s:SetVerticalScroll(math.min(max, math.max(0, s:GetVerticalScroll() - delta * ROW_H * 2)))
+    s:SetVerticalScroll(math.min(max, math.max(0, s:GetVerticalScroll() - delta * DROW_H * 2)))
   end)
   scroll:SetScript("OnSizeChanged", function(s, w) content:SetWidth(w) end)
   scrollbar(scroll, content)
@@ -596,7 +622,7 @@ local function buildSniperPage(parent, mode)
   local function layoutCols(width)
     local fixed = 0
     for i = 2, #DEAL_COLS do fixed = fixed + DEAL_COLS[i].width end
-    local itemW = math.max(150, width - PAD * 2 - BTN_W - fixed)
+    local itemW = math.max(120, width - PAD * 2 - BTN_W - fixed)
     local x = PAD
     for i, col in ipairs(DEAL_COLS) do
       local w = i == 1 and itemW or col.width
@@ -651,15 +677,18 @@ local function buildSniperPage(parent, mode)
   local function row(i)
     if rows[i] then return rows[i] end
     local r = CreateFrame("Button", nil, content)
-    r:SetHeight(ROW_H)
+    r:SetHeight(DROW_H)
     r.hl = r:CreateTexture(nil, "BACKGROUND"); r.hl:SetColorTexture(1, 1, 1, 0.035); r.hl:Hide()
-    r.hl:SetPoint("TOPLEFT"); r.hl:SetPoint("TOPRIGHT"); r.hl:SetHeight(ROW_H)
+    r.hl:SetPoint("TOPLEFT"); r.hl:SetPoint("TOPRIGHT"); r.hl:SetHeight(DROW_H)
     r.flash = r:CreateTexture(nil, "BACKGROUND", nil, 1); r.flash:SetColorTexture(unpack(COL.gold))
-    r.flash:SetPoint("TOPLEFT"); r.flash:SetPoint("TOPRIGHT"); r.flash:SetHeight(ROW_H); r.flash:SetAlpha(0)
+    r.flash:SetPoint("TOPLEFT"); r.flash:SetPoint("TOPRIGHT"); r.flash:SetHeight(DROW_H); r.flash:SetAlpha(0)
     r.anim = r.flash:CreateAnimationGroup()
     local a1 = r.anim:CreateAnimation("Alpha"); a1:SetFromAlpha(0); a1:SetToAlpha(0.35); a1:SetDuration(0.15); a1:SetOrder(1)
     local a2 = r.anim:CreateAnimation("Alpha"); a2:SetFromAlpha(0.35); a2:SetToAlpha(0); a2:SetDuration(2.5); a2:SetOrder(2)
-    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(22, 22)
+    r.icon = r:CreateTexture(nil, "ARTWORK"); r.icon:SetSize(28, 28)
+    r.sub = text(r, 10, COL.dim); r.sub:SetJustifyH("LEFT")
+    r.sep = r:CreateTexture(nil, "BACKGROUND"); r.sep:SetColorTexture(unpack(COL.line)); r.sep:SetHeight(1)
+    r.sep:SetPoint("BOTTOMLEFT", 12, 0); r.sep:SetPoint("BOTTOMRIGHT", -12, 0)
     -- tinted "pill" backgrounds behind the profit and ROI numbers
     r.pillProfit = r:CreateTexture(nil, "BACKGROUND", nil, 2); r.pillProfit:SetHeight(18)
     r.pillRoi = r:CreateTexture(nil, "BACKGROUND", nil, 2); r.pillRoi:SetHeight(18)
@@ -697,6 +726,11 @@ local function buildSniperPage(parent, mode)
       if d.isCommodity then buyCommodity(d) else buyItems(d) end
       UI.Refresh()
     end)
+    -- Skip: hide this deal (until /reload, or until its price changes)
+    r.skip = flatButton(r, "Skip", 54, 24, "ghost", function()
+      if r.deal then skipped[skipKey(r.deal)] = true; page:Refresh() end
+    end)
+    explain(r.skip, "Skip", "Hide this deal. It comes back after a /reload, or if its price changes.")
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r:SetScript("OnClick", function(s, mouse)
       if not s.deal then return end
@@ -737,8 +771,12 @@ local function buildSniperPage(parent, mode)
 
   local function fill(r, d, width)
     r.deal = d
-    r.icon:ClearAllPoints(); r.icon:SetPoint("TOPLEFT", PAD - 1, -4)
+    r.icon:ClearAllPoints(); r.icon:SetPoint("TOPLEFT", PAD - 1, -6)
     r.icon:SetTexture(C_Item.GetItemIconByID(d.itemID))
+    -- under the name: risk, how many and the price each
+    local risk, rcol = riskOf(d)
+    r.sub:SetText(string.format("|cff%02x%02x%02x%s|r · x%s · %s each", rcol[1] * 255, rcol[2] * 255, rcol[3] * 255, risk,
+      BreakUpLargeNumbers and BreakUpLargeNumbers(d.buy or 0) or tostring(d.buy or 0), FF.Money((d.buy or 0) > 0 and d.cost / d.buy or 0)))
     local s = d.stats or {}
     local values = {
       FF.QualityColor(d.quality) .. (UI.ItemName(d) or "?") .. "|r",
@@ -753,17 +791,22 @@ local function buildSniperPage(parent, mode)
       fs:ClearAllPoints()
       local off = c == 1 and ICON or 0
       local endRoom = c == 1 and 44 or 0   -- room for the watchlist and alert buttons
-      fs:SetPoint("TOPLEFT", cx.x + off, 0); fs:SetSize(cx.w - 6 - off - endRoom, ROW_H)
+      if c == 1 then
+        fs:SetPoint("TOPLEFT", cx.x + off, -7); fs:SetSize(cx.w - 6 - off - endRoom, 14)
+        r.sub:ClearAllPoints(); r.sub:SetPoint("TOPLEFT", fs, "BOTTOMLEFT", 0, -3); r.sub:SetWidth(cx.w - 6 - off)
+      else
+        fs:SetPoint("TOPLEFT", cx.x + off, 0); fs:SetSize(cx.w - 6 - off - endRoom, DROW_H)
+      end
       fs:SetText(values[c])
     end
     local c1 = colX[1]
-    r.bell:ClearAllPoints(); r.bell:SetPoint("RIGHT", r, "TOPLEFT", c1.x + c1.w - 8, -ROW_H / 2)
+    r.bell:ClearAllPoints(); r.bell:SetPoint("RIGHT", r, "TOPLEFT", c1.x + c1.w - 8, -14)
     r.watch:ClearAllPoints(); r.watch:SetPoint("RIGHT", r.bell, "LEFT", -6, 0)
     -- colored values: profit and ROI as pills, sell % and days by how good they are
     local function pill(tex, idx, good)
       local cx, fs = colX[idx], r.cells[idx]
       local w = math.min(cx.w - 2, fs:GetStringWidth() + 14)
-      tex:ClearAllPoints(); tex:SetPoint("RIGHT", r, "TOPLEFT", cx.x + cx.w - 1, -ROW_H / 2); tex:SetWidth(w)
+      tex:ClearAllPoints(); tex:SetPoint("RIGHT", r, "TOPLEFT", cx.x + cx.w - 1, -DROW_H / 2); tex:SetWidth(w)
       local col = good and COL.green or COL.red
       tex:SetColorTexture(col[1], col[2], col[3], 0.14)
       fs:SetTextColor(unpack(col))
@@ -778,17 +821,19 @@ local function buildSniperPage(parent, mode)
     local g = colX[#DEAL_COLS]
     local frac = d.gap == nil and 0 or d.gap == math.huge and 1 or math.min(1, math.max(0, d.gap))
     r.gapTrack:SetShown(d.gap ~= nil); r.gapBar:SetShown(d.gap ~= nil)
-    r.gapTrack:ClearAllPoints(); r.gapTrack:SetPoint("TOPLEFT", g.x + 8, -ROW_H + 7); r.gapTrack:SetWidth(g.w - 14)
+    r.gapTrack:ClearAllPoints(); r.gapTrack:SetPoint("TOPLEFT", g.x + 8, -DROW_H + 7); r.gapTrack:SetWidth(g.w - 14)
     r.gapBar:ClearAllPoints(); r.gapBar:SetPoint("TOPLEFT", r.gapTrack, "TOPLEFT"); r.gapBar:SetWidth(math.max(1, (g.w - 14) * frac))
     r.cells[#DEAL_COLS]:SetPoint("TOPLEFT", g.x, 3)
     local label, style = buyLabel(d)
     r.buy:SetLabel(label); r.buy:SetStyle(style)
-    r.buy:ClearAllPoints(); r.buy:SetPoint("TOPRIGHT", -12, -4)
+    r.buy:ClearAllPoints(); r.buy:SetPoint("TOPRIGHT", -72, -8)
+    r.skip:ClearAllPoints(); r.skip:SetPoint("TOPRIGHT", -12, -8)
+    r.skip:SetShown(d.state ~= "bought")
     -- expanded: the listings you'd buy, and what comes after them
     r.detail:SetShown(d.expanded); r.detail2:SetShown(d.expanded); r.detail3:SetShown(d.expanded)
     if d.expanded then
       local w = width - PAD * 2 - ICON
-      r.detail:ClearAllPoints(); r.detail:SetPoint("TOPLEFT", PAD + ICON, -ROW_H); r.detail:SetWidth(w)
+      r.detail:ClearAllPoints(); r.detail:SetPoint("TOPLEFT", PAD + ICON, -DROW_H); r.detail:SetWidth(w)
       r.detail2:ClearAllPoints(); r.detail2:SetPoint("TOPLEFT", r.detail, "BOTTOMLEFT", 0, -4); r.detail2:SetWidth(w)
       r.detail3:ClearAllPoints(); r.detail3:SetPoint("TOPLEFT", r.detail2, "BOTTOMLEFT", 0, -4); r.detail3:SetWidth(w)
       r.detail:SetText("|cffe8b13aYou buy:|r  " .. listRow(d.rows))
@@ -806,13 +851,13 @@ local function buildSniperPage(parent, mode)
         r.detail3:SetText("|cffa1a1a6No one else is selling it: you'd resell at its value, " .. FF.Money(d.sell) .. " each.|r")
       end
     end
-    r:SetHeight(d.expanded and ROW_H + EXPAND_H - 8 or ROW_H)
+    r:SetHeight(d.expanded and DROW_H + EXPAND_H - 8 or DROW_H)
   end
 
   local function sorted()
     local list = {}
     for _, d in ipairs(FF.Sniper.deals[mode] or {}) do
-      if filterText == "" or (d.name or ""):lower():find(filterText, 1, true) then table.insert(list, d) end
+      if (filterText == "" or (d.name or ""):lower():find(filterText, 1, true)) and not skipped[skipKey(d)] then table.insert(list, d) end
     end
     local col
     for _, c in ipairs(DEAL_COLS) do if c.key == sortState.key then col = c end end
@@ -1073,7 +1118,7 @@ function UI.Go(key)
   for _, n in ipairs(nav) do
     local on = n.key == key
     n.bar:SetShown(on); n.bg:SetShown(on)
-    n.label:SetTextColor(unpack(on and COL.text or (n.soon and COL.dim or COL.muted)))
+    n.label:SetTextColor(unpack(on and COL.gold or (n.soon and COL.dim or COL.muted)))
     if n.icon then n.icon:SetDesaturated(not on); n.icon:SetAlpha(on and 1 or 0.6) end
   end
   if pages[key] then pages[key]:Refresh() end
@@ -1147,7 +1192,7 @@ local function build()
     else
       local b = CreateFrame("Button", nil, side)
       b:SetPoint("TOPLEFT", 6, y); b:SetPoint("TOPRIGHT", -6, y); b:SetHeight(26)
-      b.bg = b:CreateTexture(nil, "BACKGROUND"); b.bg:SetAllPoints(); b.bg:SetColorTexture(0.91, 0.69, 0.23, 0.10)
+      b.bg = b:CreateTexture(nil, "BACKGROUND"); b.bg:SetAllPoints(); b.bg:SetColorTexture(0.91, 0.69, 0.23, 0.16)
       b.bar = b:CreateTexture(nil, "ARTWORK"); b.bar:SetColorTexture(unpack(COL.gold))
       b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT"); b.bar:SetWidth(3)
       if n.icon then
@@ -1187,6 +1232,8 @@ local function build()
   frame.status:SetJustifyH("LEFT")
 
   frame:SetScript("OnShow", function() UI.Header(); UI.Go(FF.db.page or "commodity") end)
+  -- keep the header (gold, TSM age) up to date while the window is open
+  if C_Timer.NewTicker then C_Timer.NewTicker(30, function() if frame:IsShown() then UI.Header() end end) end
   frame:SetScript("OnHide", function() UI.OnHide() end)
   frame:Hide()
 end
@@ -1204,7 +1251,17 @@ function UI.Header()
   frame.faction:Set(faction, faction == "Horde" and { 0.9, 0.35, 0.35 } or { 0.4, 0.6, 1 })
   local region = (GetCurrentRegionName and GetCurrentRegionName()) or ""
   frame.region:Set((region ~= "" and region .. " · " or "") .. "WoW Forever", COL.muted)
-  if FF.HasTSM() then frame.tsm:Set("TSM data", COL.green) else frame.tsm:Set("No TSM", COL.red) end
+  -- TSM chip: how old the prices are (green under 1 hour, gold under 2, red after; /reload for fresh ones)
+  if not FF.HasTSM() then
+    frame.tsm:Set("No TSM", COL.red)
+  else
+    local age, m
+    if FF.Session then
+      local _
+      age, _, m = FF.Session.PricesAgeText()
+    end
+    frame.tsm:Set(age and ("TSM · " .. age .. " ago") or "TSM data", not m and COL.green or m >= 120 and COL.red or m >= 60 and COL.gold or COL.green)
+  end
   frame.gold:Set(FF.Money(GetMoney()), COL.gold)
 end
 

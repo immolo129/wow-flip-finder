@@ -315,7 +315,14 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   click a row to see the exact listings you'd buy and what comes after them. Columns include sell chance, days to
   resell at the current pace, and the price gap (with a small bar). *Alerts* plays a sound and flashes new deals
   (and the taskbar icon when WoW is in the background).
-- **Window:** drag the bottom-right corner to resize; the size is remembered.
+- **Window:** drag the bottom-right corner to resize; the size is remembered. Two looks: **solid** dark charcoal
+  (the default) or **glass**, see-through black: `/gf style` switches, then `/reload`. The header shows your faction,
+  the region, how old the TSM prices are (green, gold after 1 hour, red after 2) and your gold.
+- **Deal rows** have two lines: the item, and under it a **risk** tag (*low*, *medium* or *high*: high when it takes more
+  than 3 days of region sales to resell, under 30% of auctions sell, or the resell price is under your Post minimum),
+  how many and the price each. **Skip** hides a deal until `/reload` or until its price changes.
+- **Post rows** have two lines too: the item with the settings it uses and your cost, and a **status** tag (*ready*,
+  *kept*, *posted*, *confirm*) with the reason under it.
 - **Keep scanning** keeps deals on the list between rounds; a deal only disappears when it's gone or no longer cheap.
 - `/gf macros` prints the macros, `/gf next` does the next action (for macros), `/gf tooltip` turns the tooltip lines on/off, `/gf debug` + shift-click an item shows TSM's raw values,
   `/gf log` shows recent activity.
