@@ -454,6 +454,8 @@ end
 function Sniper.Candidates(mode, results, myRun)
   local cfg, cut, group = Sniper.Config(mode), Sniper.Cut(), Sniper.Group(Sniper.Config(mode).group)
   local cands = {}
+  -- why browse results didn't become candidates (logged and shown when there are none)
+  local why = { noValue = 0, notCheap = 0, sales = 0, quality = 0, kind = 0, cantDE = 0 }
   for _, r in ipairs(results) do
     local key = r.itemKey
     local before = #cands
@@ -475,6 +477,8 @@ function Sniper.Candidates(mode, results, myRun)
       -- worth more disenchanted than it's listed for (by at least the margin)
       local info = itemInfo(key)
       local de = disenchantable(key, info, cfg)
+      if not de then why.cantDE = why.cantDE + 1
+      elseif r.minPrice > de.net * (1 - cfg.marginPct / 100) then why.notCheap = why.notCheap + 1 end
       if de and r.minPrice <= de.net * (1 - cfg.marginPct / 100) and not isCommodity(key, info) then
         table.insert(cands, { key = key, value = de.net, info = info, commodity = false, de = de,
                               sold = de.net - r.minPrice })   -- biggest margin first
@@ -488,9 +492,14 @@ function Sniper.Candidates(mode, results, myRun)
       end
     elseif key and key.battlePetSpeciesID == 0 and r.minPrice and r.minPrice > 0 then
       local value = FF.Value(key.itemID)
+      if not value then why.noValue = why.noValue + 1
+      elseif r.minPrice > value * cfg.maxPct / 100 then why.notCheap = why.notCheap + 1
+      elseif not FF.PassesSales(key.itemID, cfg) then why.sales = why.sales + 1 end
       if value and r.minPrice <= value * cfg.maxPct / 100 and FF.PassesSales(key.itemID, cfg) then
         local info = itemInfo(key)
         local commodity = isCommodity(key, info)
+        if (info.quality or 1) < cfg.minQuality then why.quality = why.quality + 1
+        elseif commodity ~= (mode == "commodity") then why.kind = why.kind + 1 end
         if (info.quality or 1) >= cfg.minQuality and commodity == (mode == "commodity") then
           table.insert(cands, { key = key, value = value, info = info, commodity = commodity,
                                 sold = FF.Stats(key.itemID).soldPerDay or 0 })
@@ -503,11 +512,22 @@ function Sniper.Candidates(mode, results, myRun)
   if cfg.fastFirst ~= false then table.sort(cands, function(a, b) return a.sold > b.sold end) end
   local same = Sniper.unchanged[mode] or {}
   Sniper.unchanged[mode] = same
-  FF.Log(string.format("browse: %d items, %d candidates", #results, #cands))
+  local words = { noValue = "no TSM price", notCheap = (mode == "disenchant" and "not under the disenchant value"
+                    or mode == "vendor" and "not under the vendor price" or ("not under " .. (cfg.maxPct or 0) .. "% of value")),
+                  sales = "too few sales", quality = "under min quality", kind = mode == "commodity" and "not stackable" or "stackable",
+                  cantDE = "can't be disenchanted (or too high for your skill)" }
+  local parts = {}
+  for k, n in pairs(why) do if n > 0 then table.insert(parts, n .. " " .. words[k]) end end
+  table.sort(parts)
+  FF.Log(string.format("browse: %d items, %d candidates%s", #results, #cands, #parts > 0 and (" (left out: " .. table.concat(parts, ", ") .. ")") or ""))
   local p = { state = "Checking", group = group.name, items = #results, total = #cands, done = 0, listed = 0, deals = 0,
               pct = (mode == "vendor" or mode == "disenchant") and (100 - cfg.marginPct) or cfg.maxPct,
               source = mode == "vendor" and "vendor price" or mode == "disenchant" and "disenchant value"
                 or FF.SourceNames[FF.db.sniper.priceSource] }
+  if #cands == 0 then
+    p.note = #results == 0 and "The auction house sent no items. Press Start scan again."
+      or string.format("Nothing to check in %d items: %s.", #results, #parts > 0 and table.concat(parts, ", ") or "none passed your rules")
+  end
   progress(mode, p)
   if #cands == 0 then return Sniper.Done(mode, myRun) end
 
@@ -576,6 +596,13 @@ end
 -- can't run for hours unattended. Blizzard's throttle paces the queries themselves.
 local RESCAN_PAUSE = 5
 local RESCAN_MAX = 30 * 60
+
+-- a big category arrives in many pages: count them on the progress line
+FF:On("FF_BROWSE_PAGE", function(n)
+  if not Sniper.running or not Sniper.mode then return end
+  local p = Sniper.progress[Sniper.mode]
+  if p and p.state == "Browsing" then p.pages = n; progress(Sniper.mode, p) end
+end)
 
 function Sniper.Done(mode, myRun)
   if myRun ~= runID then return end

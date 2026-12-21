@@ -947,6 +947,7 @@ local function buildSniperPage(parent, mode)
       else
         browsing = browsing .. "…"
       end
+      if p.pages and p.pages > 1 then browsing = browsing .. string.format(" (page %d coming in)", p.pages) end
       prog.name:SetText(p.state == "Browsing" and browsing or (p.note or ""))
     end
     prog.count:SetText(ptotal > 0 and string.format("%d / %d", done, ptotal) or "")
