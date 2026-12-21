@@ -310,7 +310,7 @@ FF.UI.RegisterPage("dashboard", function(parent)
 
     -- right now
     local dealN, dealP = 0, 0
-    for _, mode in ipairs({ "commodity", "items", "vendor" }) do
+    for _, mode in ipairs({ "commodity", "items", "vendor", "disenchant" }) do
       for _, d in ipairs((FF.Sniper and FF.Sniper.deals[mode]) or {}) do
         if d.state ~= "bought" then dealN, dealP = dealN + 1, dealP + (d.profit or 0) end
       end

@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.22.0"
+FF.version = "0.23.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -54,6 +54,18 @@ local DEFAULTS = {
     maxSpend = 2000000,     -- 200g per deal
     maxPct = 95,            -- unused by the vendor rules; kept so shared code has a value
     minQuality = 0,
+    fastFirst = true,
+    autoRescan = false,
+  },
+  -- the disenchant sniper: gear listed under what it disenchants into
+  disenchant = {
+    group = "gear",
+    marginPct = 10,         -- at least this % below the disenchant value (materials after the 5% AH cut)
+    minProfit = 1000,       -- 10s
+    maxSpend = 500000,      -- 50g per deal
+    maxPct = 95,            -- unused by the disenchant rules; kept so shared code has a value
+    minQuality = 2,
+    onlySkill = true,       -- only items your Enchanting skill can disenchant
     fastFirst = true,
     autoRescan = false,
   },

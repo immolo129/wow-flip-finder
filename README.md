@@ -196,6 +196,17 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   single auctions are one click to refresh, then one click per auction. Bought items go to your mailbox.
 - **Settings:** max % of value, daily sold / sell chance, max quantity, resell gap, price tolerance, min ROI,
   min quantity (bait filter), min quality, min profit, max spend, fast sellers first.
+- **Disenchant Sniper:** finds weapons and armour (green, blue, purple) listed under what they disenchant into. The
+  disenchant value is the average materials (Classic disenchanting rates, the same numbers TSM uses for WoW: Forever:
+  greens give mostly dust (armour) or essence (weapons) and sometimes a shard, blues a shard, purples shards or Nexus
+  Crystals), each at your price source (Realistic value), minus the 5% AH cut for selling them. A deal is the
+  auctions at least *Min margin %* (10%) under that value; buy them with one click per auction, disenchant them and
+  sell the materials. *Only what I can disenchant* skips items that need more Enchanting than this character has
+  (1 up to item level 20, then 25 more per 5 levels, 225 above 60). Expand a row to see what it disenchants into.
+  Fishing poles, shirts and tabards are left out. Tooltips show an item's **disenchant value**.
+  **Boosted Disenchanting** is a WoW: Forever buff (spell 1283701); Wowhead doesn't say yet what gives it or what it
+  does, so values don't count it. The page shows whether it's on, and Gold Forge records every disenchant you do
+  (normal and boosted apart): hover the line next to the scanner to see what yours were worth on average.
 - **Simple mat flips:** press **Scan** at the auction house. It takes the materials with the most gold traded per
   day (or one of your lists) and finds each one's **floor** (cheapest listing) and **shelf** (the first price holding
   at least *Shelf % of AH* of all units listed, and at least *Shelf min units*; prices within 1% count as one).

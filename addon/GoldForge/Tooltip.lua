@@ -96,6 +96,13 @@ local function addLines(tooltip, itemID)
     local floor, src = FF.Post.Floor(p, FF.Value(itemID), avg)
     tooltip:AddDoubleLine("Post: " .. FF.Post.ProfileName(key), "min " .. FF.Money(floor) .. (src == "cost" and " (your cost)" or ""), 1, 1, 1, 0.8, 0.8, 0.8)
   end
+  -- what disenchanting it gives (weapons and armour, green to purple)
+  if FF.Disenchant then
+    local de = FF.Disenchant.Value(itemID)
+    if de then
+      tooltip:AddDoubleLine("Disenchant value (Enchanting " .. de.skill .. ")", FF.Money(de.net), 1, 1, 1, 0.75, 0.6, 1)
+    end
+  end
   -- prices are only as fresh as the last /reload
   if FF.Session then
     local age, col, m = FF.Session.PricesAgeText()

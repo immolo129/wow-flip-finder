@@ -435,17 +435,19 @@ local function buildSniperPage(parent, mode)
 
   local title = text(page, 18, COL.text); title:SetPoint("TOPLEFT", 20, -16)
   local isV = mode == "vendor"
-  title:SetText(isC and "Commodity Sniper" or isV and "Vendor Sniper" or "Item Sniper")
+  local isD = mode == "disenchant"
+  title:SetText(isC and "Commodity Sniper" or isV and "Vendor Sniper" or isD and "Disenchant Sniper" or "Item Sniper")
   local sub = text(page, 11, COL.muted); sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -5)
   sub:SetText(isC and "Finds stackable goods priced far enough below the next price tier to resell at a profit."
     or isV and "Finds listings below what a vendor pays. Buy them and sell to any vendor: guaranteed profit, no waiting."
+    or isD and "Finds gear listed below what it disenchants into. Buy, disenchant, sell the dust, essences and shards."
     or "Finds single auctions (recipes, gear) listed far below their value. Buy one or a few, not twenty.")
 
   -- scanner card
   local card = box(page, COL.card, COL.line)
   card:SetPoint("TOPLEFT", 20, -62); card:SetPoint("RIGHT", -20, 0); card:SetHeight(84)
   local ct = text(card, 13, COL.text); ct:SetPoint("TOPLEFT", 14, -14)
-  ct:SetText(isC and "Commodity gap scanner" or isV and "Below-vendor scanner" or "Below-value scanner")
+  ct:SetText(isC and "Commodity gap scanner" or isV and "Below-vendor scanner" or isD and "Below-disenchant scanner" or "Below-value scanner")
   local state = pill(card, "Idle", COL.muted); state:SetPoint("LEFT", ct, "RIGHT", 10, 0)
   local scopeCap = text(card, 11, COL.muted); scopeCap:SetPoint("TOPLEFT", 14, -52); scopeCap:SetText("Scan scope")
   local scope = dropdown(card, 420,
@@ -477,6 +479,29 @@ local function buildSniperPage(parent, mode)
       function(v) cfg().minQuality = v and 3 or 1 end)
     rare:SetPoint("RIGHT", fast, "LEFT", -170, 0)
     explain(rare, "Only blue and epic", "Skips everything below Rare (blue) quality. Same as Min quality: Rare on the Rules page.")
+  end
+  local deInfo
+  if isD then
+    local skillBox = checkbox(card, "Only what I can disenchant", function() return cfg().onlySkill ~= false end,
+      function(v) cfg().onlySkill = v end)
+    skillBox:SetPoint("RIGHT", fast, "LEFT", -210, 0)
+    explain(skillBox, "Only what I can disenchant", "Skips items that need more Enchanting skill than this character has "
+      .. "(1 up to item level 20, then 25 more per 5 item levels, 225 above 60).")
+    -- your skill, the Boosted Disenchanting buff, and what your own disenchants gave
+    deInfo = text(card, 10, COL.muted); deInfo:SetPoint("LEFT", state, "RIGHT", 14, 0); deInfo:SetPoint("RIGHT", skillBox, "LEFT", -12, 0)
+    deInfo:SetJustifyH("LEFT")
+    explain(deInfo, "Disenchanting", function()
+      local r = FF.Disenchant.MyResults()
+      local lines = { "Value = what the item disenchants into on average (Classic rates, as in TSM's WoW: Forever data), "
+        .. "with each material at your price source, minus the 5% AH cut for selling the materials." }
+      table.insert(lines, "Boosted Disenchanting is a WoW: Forever buff (spell 1283701). Wowhead doesn't list what gives it or what it does yet, "
+        .. "so the value doesn't count it. Gold Forge records every disenchant you do, with and without the buff, so you can see the difference.")
+      for _, key in ipairs({ "normal", "boosted" }) do
+        local e = r[key]
+        if e then table.insert(lines, string.format("Your disenchants%s: %d, worth %s each on average.", key == "boosted" and " with the buff" or "", e.n, FF.Money(e.avg))) end
+      end
+      return table.concat(lines, "\n\n")
+    end)
   end
 
   -- stat cards (they stretch with the window)
@@ -771,6 +796,9 @@ local function buildSniperPage(parent, mode)
       local nxt = d.after and d.after[1]
       if d.mode == "vendor" then
         r.detail3:SetText("|cffa1a1a6A vendor pays " .. FF.Money(d.sell) .. " each.|r")
+      elseif d.mode == "disenchant" and d.de then
+        r.detail3:SetText(string.format("|cffa1a1a6Disenchants into about:|r  %s  |cffa1a1a6= %s each after the 5%% AH cut (needs Enchanting %d).|r",
+          FF.Disenchant.PartsText(d.de.parts), FF.Money(d.de.net), d.de.skill))
       elseif nxt then
         r.detail3:SetText(string.format("|cffa1a1a6Price jump:|r  %s  ->  %s  |cff58c27d(+%d%%)|r   |cffa1a1a6You resell at %s each, just under the next seller.|r",
           FF.Money(d.top), FF.Money(nxt.price), (nxt.price / d.top - 1) * 100, FF.Money(d.sell)))
@@ -818,6 +846,11 @@ local function buildSniperPage(parent, mode)
     local st = running and (p.state == "Waiting" and "Waiting" or "Scanning") or (p.state == "Done" and "Done" or "Idle")
     state:Set(st, running and COL.green or COL.muted)
     go:SetLabel(running and "Stop scan" or "Start scan")
+    if deInfo then
+      local skill = FF.Disenchant.MySkill()
+      deInfo:SetText(string.format("Enchanting %s · Boosted Disenchanting: %s", skill and tostring(skill) or "?",
+        FF.Disenchant.Boosted() and "|cff58c27don|r" or "off"))
+    end
     scope:Refresh(); fast:Refresh(); keep:Refresh(); alerts:Refresh()
     for _, c in ipairs(stats) do c.v:SetText(c.def[2]()); c.s:SetText(c.def[3]()) end
     -- deals
@@ -985,7 +1018,13 @@ local function buildRulesPage(parent)
     { "Min profit (gold)", "minProfit", 10000 },
     { "Max spend per deal (gold)", "maxSpend", 10000 },
   })
-  inner:SetHeight(-vendorTop + third:GetHeight() + 20)
+  local deTop = vendorTop - third:GetHeight() - 12
+  local fourth = section(deTop, "Disenchant Sniper", function() return FF.db.disenchant end, {
+    { "Min margin %", "marginPct", nil, "Only listings at least this % below the disenchant value (the materials after the 5% AH cut)." },
+    { "Min profit (gold)", "minProfit", 10000 },
+    { "Max spend per deal (gold)", "maxSpend", 10000 },
+  })
+  inner:SetHeight(-deTop + fourth:GetHeight() + 20)
   local hint = text(page, 10, COL.dim); hint:SetPoint("BOTTOMLEFT", 20, 12); hint:SetText("Scroll for more rules.")
   function page:Refresh()
     for _, f in ipairs(fields) do f.Refresh() end
@@ -1011,6 +1050,7 @@ local NAV = {
   { key = "commodity", name = "Commodity Sniper", icon = "Interface\\Icons\\INV_Misc_Herb_07" },
   { key = "items", name = "Item Sniper", icon = "Interface\\Icons\\INV_Scroll_03" },
   { key = "vendor", name = "Vendor Sniper", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
+  { key = "disenchant", name = "Disenchant Sniper", icon = "Interface\\Icons\\INV_Enchant_Disenchant" },
   { key = "mats", name = "Simple mat flips", icon = "Interface\\Icons\\INV_Misc_LeatherScrap_03" },
   { key = "lists", name = "Lists", icon = "Interface\\Icons\\INV_Misc_Bag_08" },
   { key = "alerts", name = "Price alerts", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
@@ -1136,6 +1176,7 @@ local function build()
   pages.commodity = buildSniperPage(body, "commodity")
   pages.items = buildSniperPage(body, "items")
   pages.vendor = buildSniperPage(body, "vendor")
+  pages.disenchant = buildSniperPage(body, "disenchant")
   pages.rules = buildRulesPage(body)
   for key, builder in pairs(UI.builders) do pages[key] = builder(body) end
   for _, n in ipairs(NAV) do
@@ -1256,6 +1297,7 @@ end
 
 -- ---------- events ----------
 FF:On("FF_DEALS_CHANGED", function() UI.Refresh() end)
+FF:On("FF_DE_CHANGED", function() UI.Refresh() end)
 local lastAlert = 0
 FF:On("FF_NEW_DEAL", function()
   if not FF.db.alerts.sound or GetTime() - lastAlert < 3 then return end

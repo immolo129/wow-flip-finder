@@ -310,12 +310,13 @@ end
 
 -- ---------- running a scan ----------
 -- mode "commodity": stackables, gap rules (FF.db.sniper). mode "items": single auctions (FF.db.items).
-Sniper.deals = { commodity = {}, items = {}, vendor = {} }
-Sniper.progress = { commodity = {}, items = {}, vendor = {} }
+Sniper.deals = { commodity = {}, items = {}, vendor = {}, disenchant = {} }
+Sniper.progress = { commodity = {}, items = {}, vendor = {}, disenchant = {} }
 Sniper.mode = nil
 function Sniper.Config(mode)
   if mode == "items" then return FF.db.items end
   if mode == "vendor" then return FF.db.vendor end
+  if mode == "disenchant" then return FF.db.disenchant end
   return FF.db.sniper
 end
 
@@ -332,6 +333,7 @@ end
 
 -- The vendor sniper: listings below what a vendor pays (by at least the margin). Buy them all and sell
 -- to any vendor: no reselling, no AH cut, no waiting. Value = the vendor price.
+-- The disenchant sniper uses the same rules with value = the disenchant value (materials after the AH cut).
 function Sniper.EvaluateVendor(itemID, ladder, vendor, cfg)
   if not ladder or not ladder[1] then return nil, "no listings" end
   if not vendor or vendor <= 0 then return nil, "no vendor price" end
@@ -430,6 +432,18 @@ function Sniper.Start(mode, isRescan)
   end
 end
 
+-- disenchant sniper: the disenchant value of an auction's item, if it can be disenchanted (by you, when
+-- "Only what I can disenchant" is on). -> FF.Disenchant.Value result or nil
+local function disenchantable(key, info, cfg)
+  local de = FF.Disenchant.Value(key.itemID, key.itemLevel, info and info.quality)
+  if not de then return nil end
+  if cfg.onlySkill ~= false then
+    local skill = FF.Disenchant.MySkill()
+    if skill and skill < de.skill then return nil end
+  end
+  return de
+end
+
 function Sniper.Candidates(mode, results, myRun)
   local cfg, cut, group = Sniper.Config(mode), Sniper.Cut(), Sniper.Group(Sniper.Config(mode).group)
   local cands = {}
@@ -438,10 +452,24 @@ function Sniper.Candidates(mode, results, myRun)
     if r.fromList and key then
       local info = itemInfo(key)
       local commodity = isCommodity(key, info)
-      local value = mode == "vendor" and Sniper.VendorPrice(key.itemID) or FF.Value(key.itemID)
-      if value and value > 0 and (mode == "vendor" or commodity == (mode == "commodity")) then
-        table.insert(cands, { key = key, value = value, info = info, commodity = commodity,
+      local value, de
+      if mode == "disenchant" then
+        de = disenchantable(key, info, cfg)
+        value = de and de.net
+      else
+        value = mode == "vendor" and Sniper.VendorPrice(key.itemID) or FF.Value(key.itemID)
+      end
+      if value and value > 0 and (mode == "vendor" or (mode == "disenchant" and not commodity) or commodity == (mode == "commodity")) then
+        table.insert(cands, { key = key, value = value, info = info, commodity = commodity, de = de,
                               sold = FF.Stats(key.itemID).soldPerDay or 0 })
+      end
+    elseif mode == "disenchant" and key and key.battlePetSpeciesID == 0 and r.minPrice and r.minPrice > 0 then
+      -- worth more disenchanted than it's listed for (by at least the margin)
+      local info = itemInfo(key)
+      local de = disenchantable(key, info, cfg)
+      if de and r.minPrice <= de.net * (1 - cfg.marginPct / 100) and not isCommodity(key, info) then
+        table.insert(cands, { key = key, value = de.net, info = info, commodity = false, de = de,
+                              sold = de.net - r.minPrice })   -- biggest margin first
       end
     elseif mode == "vendor" and key and key.battlePetSpeciesID == 0 and r.minPrice and r.minPrice > 0 then
       local vendor = Sniper.VendorPrice(key.itemID)
@@ -465,8 +493,9 @@ function Sniper.Candidates(mode, results, myRun)
   if cfg.fastFirst ~= false then table.sort(cands, function(a, b) return a.sold > b.sold end) end
   FF.Log(string.format("browse: %d items, %d candidates", #results, #cands))
   local p = { state = "Checking", group = group.name, items = #results, total = #cands, done = 0, listed = 0, deals = 0,
-              pct = mode == "vendor" and (100 - cfg.marginPct) or cfg.maxPct,
-              source = mode == "vendor" and "vendor price" or FF.SourceNames[FF.db.sniper.priceSource] }
+              pct = (mode == "vendor" or mode == "disenchant") and (100 - cfg.marginPct) or cfg.maxPct,
+              source = mode == "vendor" and "vendor price" or mode == "disenchant" and "disenchant value"
+                or FF.SourceNames[FF.db.sniper.priceSource] }
   progress(mode, p)
   if #cands == 0 then return Sniper.Done(mode, myRun) end
 
@@ -477,7 +506,8 @@ function Sniper.Candidates(mode, results, myRun)
       p.done = p.done + 1
       p.current = c
       if ladder and ladder[1] then p.listed = p.listed + 1 end
-      local evaluate = mode == "commodity" and Sniper.Evaluate or mode == "vendor" and Sniper.EvaluateVendor or Sniper.EvaluateItems
+      local evaluate = mode == "commodity" and Sniper.Evaluate or (mode == "vendor" or mode == "disenchant") and Sniper.EvaluateVendor
+        or Sniper.EvaluateItems
       local ok, deal, why = pcall(evaluate, c.key.itemID, ladder, c.value, cfg, cut)
       if not ok then
         FF.Log("error checking " .. tostring(c.info.name) .. ": " .. tostring(deal))
@@ -486,6 +516,7 @@ function Sniper.Candidates(mode, results, myRun)
       if deal then
         deal.itemKey, deal.name, deal.quality, deal.link = c.key, c.info.name, c.info.quality, c.info.link
         deal.isCommodity, deal.stats, deal.mode = c.commodity, FF.Stats(c.key.itemID), mode
+        deal.de = c.de   -- disenchant sniper: what it disenchants into
         if Sniper.Merge(mode, c.key.itemID, deal) == "new" then FF:Fire("FF_NEW_DEAL", mode, deal) end
         p.deals = p.deals + 1
         local id = c.key.itemID .. ":" .. deal.top
