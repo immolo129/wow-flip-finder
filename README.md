@@ -197,7 +197,13 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   *Min profit*, *Min ROI %*, *Budget* and *Max days* (of region sales). Buy is one click, then Confirm. Collect
   the mail and post on the **Post** page, which prices against the cheapest other listing: the shelf. A plan whose
   post price is under the Post page minimum (including *Min % of your cost*) shows as "postmin", not as a flip.
-  *Most traded materials* checks the top 100 (*Top materials*). Ready-made groups: **Leather & hides** (15),
+  **Safety rules** (second row of settings): *Buy ceiling %* (never pay over 90% of value for a unit), *Min gap %*
+  (the post price must be 10% over the dearest unit bought), *Min units* (fewer than 5 cheap units under the shelf
+  are probably bait), *Min sell chance %* (20%: TSM's region sell rate; unknown isn't blocked), *Price tolerance %*
+  (1%: prices this close count as one when finding the shelf) and *Budget: not more than my gold*. *Max days* takes
+  fractions too: 0.25 = at most a quarter of a day's region sales.
+  *Most traded materials* checks the top 100 (*Top materials*); **Most traded consumables** does the same for potions,
+  elixirs, food and other consumables. Ready-made groups: **Leather & hides** (15),
   **Cloth & bolts** (12), **Herbs** (28, Peacebloom to Black Lotus), **Ore, bars & stone** (26), **Enchanting** (24 dusts,
   essences and shards) and **Elementals** (17), or **All groups** (122) in one scan. Item IDs checked against Wowhead's
   Forever database. A scan asks the AH about one item at a time, so 100+ items take a minute or two.

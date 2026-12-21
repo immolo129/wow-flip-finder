@@ -10,10 +10,13 @@ local _, FF = ...
 local Mats = { rows = {}, state = "Idle", done = 0, total = 0 }
 FF.Mats = Mats
 
-local TOLERANCE = 0.01   -- listings within 1 % of each other count as one price when looking for the shelf
+local TOLERANCE = 0.01   -- default: listings within 1 % of each other count as one price (setting "Price tolerance %")
 local LADDER_SHOWN = 8   -- listings shown in a row's details
 
 local function cfg() return FF.db.mats end
+-- the "most traded" scopes: one browse of a sniper group, then the items with the most gold traded a day
+local TOP = { top = "materials", topcons = "consumables" }
+function Mats.IsTop(scope) return TOP[scope or cfg().scope] ~= nil end
 local function num(n) return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n) end
 
 -- your own materials ("My mats") and the ones you hid from "Most traded materials"
@@ -112,6 +115,7 @@ end
 
 function Mats.Scopes()
   local out = { { text = "Most traded materials", value = "top" },
+                { text = "Most traded consumables", value = "topcons" },
                 { text = "My mats (" .. count(mine()) .. ")", value = "mine" } }
   for _, p in ipairs(Mats.Presets) do
     table.insert(out, { text = p.name .. " (" .. #p.items .. ")", value = "preset:" .. p.key })
@@ -131,11 +135,11 @@ end
 -- Find the shelf: walk the price list cheapest first, grouping listings within TOLERANCE of the first
 -- price of the group. The shelf is the first group holding at least `need` units.
 -- -> index of the shelf's first listing, its units, its first and last price (or nil)
-function Mats.FindShelf(ladder, need)
+function Mats.FindShelf(ladder, need, tol)
   local i = 1
   while ladder[i] do
     local start, qty, j = ladder[i].price, 0, i
-    local top = start * (1 + TOLERANCE)
+    local top = start * (1 + (tol or TOLERANCE))
     while ladder[j] and ladder[j].price <= top do
       qty = qty + ladder[j].qty
       j = j + 1
@@ -151,7 +155,7 @@ function Mats.Evaluate(row, ladder)
   local c = cfg()
   local id = row.itemID
   local s = FF.Stats(id)
-  row.value, row.soldPerDay = FF.Value(id), s.soldPerDay
+  row.value, row.soldPerDay, row.saleRate = FF.Value(id), s.soldPerDay, s.saleRate
   row.floor = ladder[1] and ladder[1].price
   row.onAH, row.mine = 0, 0
   for _, l in ipairs(ladder) do row.onAH = row.onAH + l.qty end
@@ -172,7 +176,7 @@ function Mats.Evaluate(row, ladder)
   -- the shelf
   local need = math.max(c.shelfMin, math.ceil(row.onAH * c.shelfPct / 100))
   row.need = need
-  local at, qty, low, high = Mats.FindShelf(ladder, need)
+  local at, qty, low, high = Mats.FindShelf(ladder, need, (c.tolerance or 1) / 100)
   if not at then
     row.verdict = "noshelf"
     row.why = string.format("No price has %s or more units together (%d%% of the %s listed, at least %d): there's no shelf to post under.",
@@ -191,6 +195,12 @@ function Mats.Evaluate(row, ladder)
     row.verdict, row.why = "slow", "TSM has no region sales for it: it may not sell again."
     return row
   end
+  -- sell chance: of the auctions posted in the region, how many sell (TSM). Unknown = not checked.
+  if row.saleRate and (c.minChance or 0) > 0 and row.saleRate * 100 < c.minChance then
+    row.verdict = "lowchance"
+    row.why = string.format("Only %d%% of auctions of it sell (region, TSM), under your Min sell chance of %d%%.", row.saleRate * 100 + 0.5, c.minChance)
+    return row
+  end
 
   -- what you'd post at: your Post page undercut (Commodities settings; 0 = the same price) under the
   -- next listing you don't buy, never above what the Post page allows (max % of value) or what a vendor charges
@@ -201,30 +211,55 @@ function Mats.Evaluate(row, ladder)
   local vendorBuy = FF.Raw("vendorBuy", id)
   if vendorBuy and vendorBuy > 0 and vendorBuy - 1 < cap then cap = vendorBuy - 1; row.vendorCap = vendorBuy end
   local maxUnits = math.floor(row.soldPerDay * c.maxDays)
+  -- never pay more than the buy ceiling (% of value) for a unit, and never spend more than you have
+  local ceiling = row.value * (c.buyMaxPct or 100) / 100
+  local budget = c.budget
+  row.budgetIsGold = false
+  if c.capGold ~= false and GetMoney then
+    local gold = GetMoney()
+    if gold < budget then budget, row.budgetIsGold = gold, true end
+  end
+  local minGap = (c.minGap or 0) / 100
   -- deposit per unit, to compare the choices; the exact deposit is worked out for the chosen one
   local depEach = FF.Sniper.Deposit(id, 100, true) / 100
 
   -- try buying the cheapest 1, 2, ... listings under the shelf and keep the most profitable plan.
   -- Usually that's everything under the shelf; stopping earlier only pays when the last listings
   -- before the shelf cost more than they earn.
-  local units, cost, best, limit = 0, 0, nil, nil
+  -- A plan only counts when its post price is at least Min gap % over the dearest unit it buys,
+  -- so there's room left if the shelf slips a little.
+  local units, cost, best, limit, gapFail = 0, 0, nil, nil, nil
   for k = 1, at - 1 do
     local l = ladder[k]
-    if cost + l.qty * l.price > c.budget then limit = "budget"; break end
+    if l.price > ceiling then limit = "ceiling"; break end
+    if cost + l.qty * l.price > budget then limit = "budget"; break end
     if units + l.qty > maxUnits then limit = "days"; break end
     units, cost = units + l.qty, cost + l.qty * l.price
     local sell = math.min(ladder[k + 1].price - step, cap)
     local profit = units * sell * (1 - cut) - cost - units * depEach
-    if not best or profit > best.profit then
+    if sell < l.price * (1 + minGap) then
+      gapFail = gapFail or { top = l.price, sell = sell }
+    elseif not best or profit > best.profit then
       best = { k = k, units = units, cost = cost, top = l.price, sell = sell, profit = profit, next = ladder[k + 1].price }
     end
   end
   row.limit = limit
 
+  if not best and gapFail then
+    row.verdict = "nogap"
+    row.why = string.format("Posting at %s is only %d%% over the %s you'd pay, under your Min gap of %d%%.",
+      FF.Money(gapFail.sell), (gapFail.sell / gapFail.top - 1) * 100, FF.Money(gapFail.top), c.minGap)
+    return row
+  end
   if not best then
     row.verdict = "toobig"
-    if limit == "budget" then
-      row.why = string.format("The cheapest listing (%s units) costs more than your budget of %s.", num(ladder[1].qty), FF.Money(c.budget))
+    if limit == "ceiling" then
+      row.verdict = "pricey"
+      row.why = string.format("The cheapest listing (%s) is over your buy ceiling (%d%% of value = %s).",
+        FF.Money(ladder[1].price), c.buyMaxPct, FF.Money(ceiling))
+    elseif limit == "budget" then
+      row.why = string.format("The cheapest listing (%s units) costs more than your %s of %s.", num(ladder[1].qty),
+        row.budgetIsGold and "gold" or "budget", FF.Money(budget))
     else
       row.why = string.format("The cheapest listing (%s units) is more than %s day(s) of region sales (%.0f a day).",
         num(ladder[1].qty), c.maxDays, row.soldPerDay)
@@ -244,7 +279,11 @@ function Mats.Evaluate(row, ladder)
 
   -- Post's minimum: the higher of min % of value and min % of what you paid (here: this plan's cost per unit)
   local postMin, minSrc = FF.Post.Floor(post, row.value, best.cost / best.units)
-  if best.sell < postMin then
+  if best.units < (c.minUnits or 0) then
+    row.verdict = "few"
+    row.why = string.format("Only %s unit%s under the shelf: few cheap units are often bait. Your Min units is %d.",
+      num(best.units), best.units == 1 and "" or "s", c.minUnits)
+  elseif best.sell < postMin then
     row.verdict = "postmin"
     row.why = string.format("You'd post at %s, under your Post page minimum for commodities (%s = %s): %s",
       FF.Money(best.sell), FF.Post.FloorText(post, minSrc, best.cost / best.units), FF.Money(postMin),
@@ -341,10 +380,10 @@ function Mats.Scan()
     priceRows(my)
     return
   end
-  -- most traded: one browse of reagents & materials, then the items with the most gold traded a day
+  -- most traded: one browse of reagents & materials (or consumables), then the items with the most gold traded a day
   Mats.state = "Browsing"
   changed()
-  FF.Scan.Browse(FF.Sniper.Group("materials").filters, function(results)
+  FF.Scan.Browse(FF.Sniper.Group(TOP[scope] or "materials").filters, function(results)
     if my ~= runID then return end
     local cands, seen = {}, {}
     for _, r in ipairs(results or {}) do
@@ -360,7 +399,7 @@ function Mats.Scan()
     end
     table.sort(cands, function(a, b) return a.traded > b.traded end)
     for i = 1, math.min(#cands, math.max(1, cfg().topN)) do table.insert(Mats.rows, newRow(cands[i].id)) end
-    FF.Log(string.format("mat flips browse: %d items, %d with sales, checking %d", #(results or {}), #cands, #Mats.rows))
+    FF.Log(string.format("mat flips browse %s: %d items, %d with sales, checking %d", scope, #(results or {}), #cands, #Mats.rows))
     priceRows(my)
   end)
 end
@@ -511,7 +550,7 @@ end
 -- hide from "Most traded materials" (you never want to flip it)
 function Mats.Hide(id)
   hidden()[id] = true
-  if cfg().scope == "top" then dropRow(id) end
+  if Mats.IsTop() then dropRow(id) end
   changed()
 end
 
@@ -528,8 +567,11 @@ local VERDICT = {
   noflor = { "At the shelf", "dim" }, toobig = { "Over limits", "muted" }, postmin = { "Under Post min", "red" },
   slow = { "No sales", "dim" }, nodata = { "No data", "dim" }, nolist = { "None on AH", "dim" },
   noanswer = { "No answer", "dim" }, new = { "Not checked", "dim" }, checking = { "…", "dim" },
+  pricey = { "Over ceiling", "muted" }, nogap = { "Gap too small", "muted" }, few = { "Few units", "muted" },
+  lowchance = { "Low sell chance", "dim" },
 }
-local ORDER = { flip = 1, small = 2, toobig = 3, postmin = 4, checking = 5, noflor = 6, noshelf = 7, slow = 8, noanswer = 9, new = 10, nolist = 11, nodata = 12 }
+local ORDER = { flip = 1, small = 2, nogap = 3, toobig = 4, pricey = 5, few = 6, postmin = 7, checking = 8, noflor = 9, noshelf = 10,
+                lowchance = 11, slow = 12, noanswer = 13, new = 14, nolist = 15, nodata = 16 }
 
 FF.UI.RegisterPage("mats", function(parent)
   local K = FF.Kit
@@ -619,7 +661,7 @@ FF.UI.RegisterPage("mats", function(parent)
   bWhy:SetJustifyH("LEFT"); bWhy:SetWordWrap(false)
   K.explain(banner, "How Simple mat flips work",
     "Floor = the cheapest listing. Shelf = the first price where a big pile sits: at least 'Shelf % of AH' of all "
-    .. "units listed (and at least 'Shelf min units'). Listings within 1% of each other count as one price.\n\n"
+    .. "units listed (and at least 'Shelf min units'). Listings within 'Price tolerance %' (1%) of each other count as one price.\n\n"
     .. "The plan buys the listings under the shelf and posts them again at your Post page undercut for commodities (0 = the same price) under the "
     .. "shelf. Each unit brings the post price minus the AH cut: x 0.95 at the faction auction houses, x 0.85 at "
     .. "Blackwater. Profit also subtracts the deposit.\n\n"
@@ -628,7 +670,7 @@ FF.UI.RegisterPage("mats", function(parent)
 
   -- settings
   local set = box(page, COL.card, COL.line)
-  set:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -10); set:SetPoint("RIGHT", -20, 0); set:SetHeight(66)
+  set:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -10); set:SetPoint("RIGHT", -20, 0); set:SetHeight(120)
   local FIELDS = {
     { "Top materials", "topN", nil, "How many materials to check: the ones with the most gold traded per day in the region (TSM). Not used when you scan a list." },
     { "Shelf % of AH", "shelfPct", nil, "The shelf is the first price holding at least this % of all units listed for the item." },
@@ -636,15 +678,26 @@ FF.UI.RegisterPage("mats", function(parent)
     { "Min profit (g)", "minProfit", 10000, "Only call it a flip when the plan makes at least this much, after the AH cut and the deposit." },
     { "Min ROI %", "minRoi", nil, "Profit as a % of what you spend. Higher = safer if the shelf drops a little before you sell." },
     { "Budget (g)", "budget", 10000, "The most the plan spends on one material." },
-    { "Max days", "maxDays", nil, "Buy at most this many days of region sales (TSM sold per day across all EU Forever auction houses), so it sells again." },
+    { "Max days", "maxDays", nil, "Buy at most this many days of region sales (TSM sold per day across all EU Forever auction houses), so it sells again. 0.25 = a quarter of a day." },
+    -- second row: the safety rules
+    { "Buy ceiling %", "buyMaxPct", nil, "Never pay more than this % of the item's value for a unit. 90 = at most 90% of value." },
+    { "Min gap %", "minGap", nil, "The post price must be at least this % over the dearest unit you buy, so there's room if the shelf slips." },
+    { "Min units", "minUnits", nil, "Fewer cheap units than this under the shelf are often bait: not called a flip." },
+    { "Min sell chance %", "minChance", nil, "Skip items where fewer than this % of posted auctions sell (region, TSM). 0 = off." },
+    { "Price tolerance %", "tolerance", nil, "Listings within this % of each other count as one price when finding the shelf." },
   }
   local fields = {}
   for i, f in ipairs(FIELDS) do
     local nf = K.numberField(set, f[1], cfg, f[2], f[3], f[4])
     nf:SetWidth(100); nf.eb:SetWidth(90)
-    nf:SetPoint("TOPLEFT", 14 + (i - 1) * 106, -8)
+    local col, rowY = i <= 7 and i - 1 or i - 8, i <= 7 and -8 or -62
+    nf:SetPoint("TOPLEFT", 14 + col * 106, rowY)
     fields[i] = nf
   end
+  local capGold = K.checkbox(set, "Budget: not more than my gold", function() return cfg().capGold ~= false end,
+    function(v) cfg().capGold = v end)
+  capGold:SetPoint("TOPLEFT", 14 + 5 * 106 + 6, -86)
+  K.explain(capGold, "Budget: not more than my gold", "When on, a plan never spends more than the gold this character has right now.")
 
   -- table
   local list = box(page, COL.card, COL.line)
@@ -744,14 +797,14 @@ FF.UI.RegisterPage("mats", function(parent)
       if cfg().scope == "mine" then
         Mats.Remove(d.itemID); K.status("Removed " .. (FF.UI.ItemName(d) or "it") .. " from My mats.")
       else
-        Mats.Hide(d.itemID); K.status("Hid " .. (FF.UI.ItemName(d) or "it") .. " from Most traded materials.")
+        Mats.Hide(d.itemID); K.status("Hid " .. (FF.UI.ItemName(d) or "it") .. " from the most traded lists.")
       end
       page:Refresh()
     end)
     r.drop:SetPoint("TOPRIGHT", -12, -4)
     K.explain(r.drop, "Remove", function()
       return cfg().scope == "mine" and "Remove this item from My mats."
-        or "Hide this item from Most traded materials. Bring hidden items back with Unhide on this page."
+        or "Hide this item from the most traded lists. Bring hidden items back with Unhide on this page."
     end)
     r.plus = button(r, "+", 24, 22, "ghost", function()
       local d = r.data
@@ -781,13 +834,13 @@ FF.UI.RegisterPage("mats", function(parent)
 
   function page:Refresh()
     if page:GetWidth() < 10 then return end
-    scope:Refresh(); only:Refresh()
+    scope:Refresh(); only:Refresh(); capGold:Refresh()
     for _, f in ipairs(fields) do f.Refresh() end
     go:SetLabel(busy() and "Stop" or "Scan")
     local nHidden = Mats.HiddenCount()
     unhide:SetLabel("Unhide (" .. nHidden .. ")")
-    unhide:SetShown(cfg().scope == "top" and nHidden > 0)
-    prog:SetText(busy() and (Mats.state == "Browsing" and "Finding the most traded materials…"
+    unhide:SetShown(Mats.IsTop() and nHidden > 0)
+    prog:SetText(busy() and (Mats.state == "Browsing" and "Finding the most traded items…"
       or string.format("%s  %d / %d", Mats.state, Mats.done, Mats.total))
       or (Mats.state == "Done" and string.format("%d materials checked", #Mats.rows)
       or (Mats.state ~= "Idle" and Mats.state or "")))
@@ -843,7 +896,7 @@ FF.UI.RegisterPage("mats", function(parent)
       r.buy:SetLabel(label); r.buy:SetStyle(style)
       r.buy:SetShown(d.verdict == "flip" or d.state ~= nil)
       r.plus:SetShown(cfg().scope ~= "mine" and not Mats.IsMine(d.itemID))
-      r.drop:SetShown(cfg().scope == "top" or cfg().scope == "mine")
+      r.drop:SetShown(Mats.IsTop() or cfg().scope == "mine")
       local open = expanded[d.itemID]
       r.detail:SetShown(open)
       local h = K.ROW_H
@@ -862,8 +915,9 @@ FF.UI.RegisterPage("mats", function(parent)
               or string.format("|cffe0605aThe post price is capped at your Post page max for commodities (%d%% of value = %s).|r", FF.Post.Profile("commodity").maxPct, FF.Money(d.value * FF.Post.Profile("commodity").maxPct / 100)))
           end
           if d.limit then
-            table.insert(parts, d.limit == "budget" and "Stopped at your budget: more is listed under the shelf."
-              or "Stopped at your max days of sales: more is listed under the shelf.")
+            local stop = { budget = d.budgetIsGold and "the gold you have" or "your budget", days = "your max days of sales",
+                           ceiling = "your buy ceiling (% of value)" }
+            table.insert(parts, "Stopped at " .. (stop[d.limit] or d.limit) .. ": more is listed under the shelf.")
           end
         end
         if d.shelf then
