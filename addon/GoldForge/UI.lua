@@ -1194,6 +1194,8 @@ end
 local docked = false
 local blizzardThisVisit = false   -- "Blizzard AH" pressed: Blizzard's window until the AH is closed
 function UI.IsDocked() return docked end
+-- the page showing right now, or nil when the window is closed (the next-action key uses it)
+function UI.OpenPage() return frame and frame:IsShown() and current or nil end
 local function ahOpen() return AuctionHouseFrame and AuctionHouseFrame:IsShown() end
 
 function UI.Dock()

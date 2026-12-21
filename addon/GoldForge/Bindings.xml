@@ -1,0 +1,4 @@
+<Bindings>
+	<!-- Gold Forge: one key press = one action on the Post or Cancel page (see Session.lua) -->
+	<Binding name="CLICK GoldForgeNextButton:LeftButton" header="GOLDFORGE" category="ADDONS"/>
+</Bindings>

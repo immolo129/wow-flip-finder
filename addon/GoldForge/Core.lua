@@ -1,11 +1,12 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.20.0"
+FF.version = "0.21.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
   tooltip = true,
+  mailFilter = "all",       -- the mailbox helper collects: all / sale / bought / cancelled / expired
   showOnAH = true,
   replaceAH = true,
   alerts = { sound = true, flash = true },   -- new deal: sound, row flash, taskbar flash     -- Gold Forge takes the place of Blizzard's auction house window
@@ -243,11 +244,15 @@ SlashCmdList.GOLDFORGE = function(msg)
       FF.Print("  " .. line)
       FF.Log("perf " .. line)
     end
+  elseif cmd == "macros" then
+    FF.Session.PrintMacros()
+  elseif cmd == "next" then
+    FF.Session.Next()   -- from a macro or key: one post or cancel per press
   elseif cmd == "minimap" then
     FF.MinimapButton.Toggle()
   elseif cmd == "log" then
     for i = math.max(1, #FF.db.log - 15), #FF.db.log do FF.Print(FF.db.log[i]) end
   else
-    FF.Print("/gf  open or close · /gf item [item]  price history · /gf minimap  show/hide the minimap button · /gf tooltip  tooltip lines on/off · /gf debug [item]  raw TSM values · /gf log  recent log")
+    FF.Print("/gf  open or close · /gf item [item]  price history · /gf minimap  show/hide the minimap button · /gf tooltip  tooltip lines on/off · /gf debug [item]  raw TSM values · /gf log  recent log · /gf macros  ready-made macros · /gf perf  lag meter")
   end
 end

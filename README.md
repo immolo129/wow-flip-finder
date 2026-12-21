@@ -172,12 +172,21 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   in on it), how much it changed this week, a 30-day gold chart, what the sellable items in your bags and bank
   are worth at TSM prices (the bank is counted when you open it), last week's auction sales, and shortcuts to
   your best sniper deals, investment buys and farm. It only reads; it never buys, posts or cancels.
+  **Selling round:** a good order for a selling session: 1 buy deals, 2 cancel what's undercut, 3 collect the mail
+  once, 4 post everything. Each step turns green when you've done it and the next one is gold; click a step to open
+  its page. *New round* starts again.
 - **Value (price source, Rules page):** what deals, posting, mat flips and the Dashboard measure against. The default
   **Realistic value** is the lowest of TSM's realm market value, the realm's 60-day price and 1.5 x the region's
   average sale price. TSM's realm market value comes from listings, so a few overpriced listings can make it many
   times what anyone pays (one item showed 8.72g but sells for 0.02g; about 1 item in 4 has a realm value over twice
   its region sale price). Realm, Safe, Region and Region sold value can still be picked.
-- **Tooltips:** realistic value, realm value, lowest buyout, region value, region sold value, daily sold and sell chance.
+- **Tooltips:** realistic value, realm value, lowest buyout, region value, region sold value, daily sold, sell chance,
+  **trend** (realm value against its 60-day price: rising / steady / falling), how many were **listed** at your last
+  scan of it (this session), **your average cost**, which **Post settings** it uses and its Post minimum, and how old
+  the TSM prices are.
+- **How fresh the prices are:** the game only loads TSM's prices at login or `/reload`, while TSM's app keeps
+  downloading new ones. Tooltips and the Dashboard show how long ago they were loaded: yellow after 1 hour, red after
+  2. `/reload` about once an hour.
 - **Sniper** (opens next to the auction house, or `/gf`): pick a group (reagents & materials, consumables,
   recipes, gear, …) and press **Scan**. It finds listings below *Max % of value* that pass the sales filter
   (daily sold or sell chance), then checks each one's full price list for a **resell gap**: the cheap listings
@@ -252,7 +261,15 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   reagents on the "Crafting reagents" list so you can snipe them cheaply.
 - **Collect auction mail:** a button next to the mailbox. One click takes the gold and items from auction mail
   (sales, purchases, expired and cancelled auctions) one at a time, like Blizzard's own "Open All". It never
-  touches COD mail, stops when your bags are full, and records sales for Earnings before taking them.
+  touches COD mail, stops when your bags are full, and records sales for Earnings before taking them. The box
+  under the button picks what to collect: all auction mail, only sales, only things you bought, only cancelled or
+  only expired.
+- **Next-action key:** Options → Keybindings → AddOns → Gold Forge → *Next action*. On the Post page each press posts
+  the next item; on the Cancel page it cancels the next undercut auction. One action per press, like a click (you can
+  also bind it to the mouse wheel: one notch = one action). Or make a macro with `/click GoldForgeNextButton`.
+- **Macros:** `/gf macros` prints ready-made macros: *GF Next* (above) and *GF Auctioneer* (`/tar Auctioneer`: then
+  press your *Interact with Target* key to open the auction house from a bit further away, for example from the
+  mailbox).
 - **Price alerts:** "tell me when Black Lotus is below 30g". Every scan checks the prices it sees; *Check now*
   and *Keep checking* (every minute while the auction house is open, stops after 30 minutes) look up just your
   alert items. An alert shows on screen, plays a sound, prints in chat and flashes the taskbar icon (at most once
@@ -272,5 +289,5 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   (and the taskbar icon when WoW is in the background).
 - **Window:** drag the bottom-right corner to resize; the size is remembered.
 - **Keep scanning** keeps deals on the list between rounds; a deal only disappears when it's gone or no longer cheap.
-- `/gf tooltip` turns the tooltip lines on/off, `/gf debug` + shift-click an item shows TSM's raw values,
+- `/gf macros` prints the macros, `/gf next` does the next action (for macros), `/gf tooltip` turns the tooltip lines on/off, `/gf debug` + shift-click an item shows TSM's raw values,
   `/gf log` shows recent activity.

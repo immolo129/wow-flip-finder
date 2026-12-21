@@ -13,23 +13,37 @@ local function pattern(fmt)
   return "^" .. p .. "$"
 end
 local SUBJECTS = {}
-for _, fmt in ipairs({
-  AUCTION_SOLD_MAIL_SUBJECT or "Auction successful: %s", AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s",
-  AUCTION_REMOVED_MAIL_SUBJECT or "Auction cancelled: %s", AUCTION_WON_MAIL_SUBJECT or "Auction won: %s",
-  AUCTION_OUTBID_MAIL_SUBJECT or "Outbid on %s",
-}) do table.insert(SUBJECTS, pattern(fmt)) end
+for _, e in ipairs({
+  { AUCTION_SOLD_MAIL_SUBJECT or "Auction successful: %s", "sale" }, { AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s", "expired" },
+  { AUCTION_REMOVED_MAIL_SUBJECT or "Auction cancelled: %s", "cancelled" }, { AUCTION_WON_MAIL_SUBJECT or "Auction won: %s", "bought" },
+  { AUCTION_OUTBID_MAIL_SUBJECT or "Outbid on %s", "outbid" },
+}) do table.insert(SUBJECTS, { pattern(e[1]), e[2] }) end
 
-local function isAuctionMail(i, subject)
-  if GetInboxInvoiceInfo(i) then return true end
-  for _, p in ipairs(SUBJECTS) do if subject and subject:match(p) then return true end end
-  return false
+-- which kind of auction mail this is: sale, bought, cancelled, expired, outbid (nil = not auction mail)
+local function kindOf(i, subject)
+  for _, p in ipairs(SUBJECTS) do if subject and subject:match(p[1]) then return p[2] end end
+  local invoiceType = GetInboxInvoiceInfo(i)
+  if invoiceType == "buyer" then return "bought" end
+  if invoiceType then return "sale" end
+  return nil
+end
+
+-- what to collect: everything, or one kind (the dropdown under the button)
+Mail.FILTERS = {
+  { value = "all", text = "All auction mail" }, { value = "sale", text = "Only sales (gold)" },
+  { value = "bought", text = "Only things I bought" }, { value = "cancelled", text = "Only cancelled" },
+  { value = "expired", text = "Only expired" },
+}
+local function wanted(kind)
+  local f = FF.db.mailFilter or "all"
+  return kind ~= nil and (f == "all" or f == kind)
 end
 
 -- the next auction mail with something to take (from the bottom, so indexes don't shift under us)
 local function nextMail()
   for i = GetInboxNumItems(), 1, -1 do
     local _, _, _, subject, money, cod, _, itemCount = GetInboxHeaderInfo(i)
-    if (cod or 0) == 0 and ((money or 0) > 0 or (itemCount or 0) > 0) and isAuctionMail(i, subject) then
+    if (cod or 0) == 0 and ((money or 0) > 0 or (itemCount or 0) > 0) and wanted(kindOf(i, subject)) then
       return i, money or 0, itemCount or 0
     end
   end
@@ -39,7 +53,7 @@ function Mail.Count()
   local n = 0
   for i = 1, GetInboxNumItems() do
     local _, _, _, subject, money, cod, _, itemCount = GetInboxHeaderInfo(i)
-    if (cod or 0) == 0 and ((money or 0) > 0 or (itemCount or 0) > 0) and isAuctionMail(i, subject) then n = n + 1 end
+    if (cod or 0) == 0 and ((money or 0) > 0 or (itemCount or 0) > 0) and wanted(kindOf(i, subject)) then n = n + 1 end
   end
   return n
 end
@@ -56,6 +70,7 @@ local step
 function Mail.Stop(reason)
   if not Mail.running then return end
   Mail.running, waiting = false, false
+  Mail.collected = true   -- the selling round's "Collect mail" step
   local msg = string.format("Collected %s from %d auction mail%s.", FF.Money(taken.money), taken.mails, taken.mails == 1 and "" or "s")
   FF.Print(msg .. (reason and (" " .. reason) or ""))
   FF.Log("mail: " .. msg .. (reason and (" " .. reason) or ""))
@@ -98,7 +113,7 @@ end)
 FF:On("MAIL_CLOSED", function() Mail.Stop("Mailbox closed.") end)
 
 -- ---------- the button, next to the mailbox ----------
-local btn, info
+local btn, info, filter
 FF:On("MAIL_SHOW", function()
   if not btn and MailFrame and FF.Kit then
     local K = FF.Kit
@@ -107,19 +122,31 @@ FF:On("MAIL_SHOW", function()
     btn:SetFrameStrata("HIGH")
     btn:SetScript("OnEnter", function(s)
       GameTooltip:SetOwner(s, "ANCHOR_RIGHT"); GameTooltip:SetText("Collect auction mail", 1, 1, 1)
-      GameTooltip:AddLine("Takes the gold and items from your auction mail (sales, purchases, expired and cancelled auctions), one at a time. Never COD mail.", nil, nil, nil, true)
+      GameTooltip:AddLine("Takes the gold and items from your auction mail (sales, purchases, expired and cancelled auctions), one at a time. Never COD mail. The box below picks which kind.", nil, nil, nil, true)
       GameTooltip:Show()
     end)
     btn:HookScript("OnLeave", GameTooltip_Hide)
+    local function filterText()
+      for _, f in ipairs(Mail.FILTERS) do if f.value == (FF.db.mailFilter or "all") then return f.text end end
+      return Mail.FILTERS[1].text
+    end
+    filter = K.dropdown(MailFrame, 190, function() return Mail.FILTERS end, filterText, nil, function(v)
+      FF.db.mailFilter = v
+      filter:Refresh()
+      FF:Fire("FF_MAIL_CHANGED")
+    end)
+    filter:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -6)
+    filter:SetFrameStrata("HIGH")
     info = K.text(MailFrame, 11, K.COL.muted)
-    info:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 2, -6)
+    info:SetPoint("TOPLEFT", filter, "BOTTOMLEFT", 2, -6)
   end
   FF:Fire("FF_MAIL_CHANGED")
 end)
 FF:On("FF_MAIL_CHANGED", function()
   if not btn or not MailFrame:IsShown() then return end
+  filter:Refresh()
   local n = Mail.Count()
   btn:SetLabel(Mail.running and "Stop collecting" or ("Collect auction mail" .. (n > 0 and (" (" .. n .. ")") or "")))
   btn:SetStyle(Mail.running and "ghost" or "primary")
-  info:SetText(Mail.running and ("Collected " .. FF.Money(taken.money) .. " so far…") or (n == 0 and "No auction mail to collect." or ""))
+  info:SetText(Mail.running and ("Collected " .. FF.Money(taken.money) .. " so far…") or (n == 0 and ((FF.db.mailFilter or "all") == "all" and "No auction mail to collect." or "None of this kind to collect.") or ""))
 end)

@@ -146,7 +146,7 @@ FF:On("PLAYERBANKSLOTS_CHANGED", function() Dash.ScanBank(); changed() end)
 -- ---------- page ----------
 FF.UI.RegisterPage("dashboard", function(parent)
   local K = FF.Kit
-  local COL, text, box = K.COL, K.text, K.box
+  local COL, text, box, button = K.COL, K.text, K.box, K.flatButton
   local page = CreateFrame("Frame", nil, parent)
   page:SetAllPoints()
   local title = text(page, 18, COL.text); title:SetPoint("TOPLEFT", 20, -16); title:SetText("Dashboard")
@@ -206,9 +206,33 @@ FF.UI.RegisterPage("dashboard", function(parent)
   for i = 1, 4 do nowLines[i] = lineButton(now, i) end
   for i = 1, 4 do topLines[i] = lineButton(top, i) end
 
+  -- the selling round: buy, cancel, collect, post. The next step is gold; done steps are green.
+  local round = box(page, COL.card, COL.line)
+  round:SetPoint("TOPLEFT", cardRow, "BOTTOMLEFT", 0, -10); round:SetPoint("RIGHT", -20, 0); round:SetHeight(40)
+  local roundT = text(round, 12, COL.text, nil, true); roundT:SetPoint("LEFT", 14, 0); roundT:SetText("Selling round")
+  K.explain(roundT, "Selling round", "A good order for a selling session: buy deals, cancel what's undercut, collect the mail once, "
+    .. "then post everything. Each step turns green when you've done it. New round starts again.")
+  local stepBtns = {}
+  local prevBtn = roundT
+  for i, st in ipairs(FF.Session.STEPS) do
+    local b = button(round, i .. ". " .. st.name, 118, 24, "ghost", function()
+      if st.page then FF.UI.Go(st.page) else K.status("Go to a mailbox and press Collect auction mail next to it.") end
+    end)
+    b:SetPoint("LEFT", prevBtn, "RIGHT", i == 1 and 14 or 6, 0)
+    K.explain(b, st.name, st.tip)
+    b.key = st.key
+    stepBtns[i] = b
+    prevBtn = b
+  end
+  local newRound = button(round, "New round", 84, 24, "ghost", function() FF.Session.NewRound() end)
+  newRound:SetPoint("LEFT", prevBtn, "RIGHT", 10, 0)
+  local age = text(round, 11, COL.muted); age:SetPoint("RIGHT", -14, 0); age:SetJustifyH("RIGHT")
+  K.explain(age, "TSM prices", "Gold Forge uses the TSM prices the game loaded at your last login or /reload. TSM's app keeps "
+    .. "downloading new ones, so /reload about once an hour for fresh prices (yellow after 1 hour, red after 2).")
+
   -- gold over time chart
   local chart = box(page, COL.card, COL.line)
-  chart:SetPoint("TOPLEFT", cardRow, "BOTTOMLEFT", 0, -10); chart:SetPoint("RIGHT", -20, 0)
+  chart:SetPoint("TOPLEFT", round, "BOTTOMLEFT", 0, -10); chart:SetPoint("RIGHT", -20, 0)
   chart:SetPoint("BOTTOM", bottom, "TOP", 0, 10)
   local chT = text(chart, 13, COL.text); chT:SetPoint("TOPLEFT", 14, -10); chT:SetText("Gold over time, all characters")
   local chMax = text(chart, 10, COL.dim); chMax:SetPoint("TOPRIGHT", -14, -12)
@@ -236,6 +260,13 @@ FF.UI.RegisterPage("dashboard", function(parent)
 
   function page:Refresh()
     if page:GetWidth() < 10 then return end
+    -- selling round and price age
+    local nextStep = FF.Session.NextStep()
+    for _, b in ipairs(stepBtns) do
+      b:SetStyle(FF.Session.IsDone(b.key) and "done" or (b.key == nextStep and "primary" or "ghost"))
+    end
+    local a, col = FF.Session.PricesAgeText()
+    age:SetText(a and ("Prices: " .. col .. a .. " old|r") or "")
     -- cards
     local gold, chars = Dash.GoldNow()
     cards[1].value:SetText(FF.Money(gold))
@@ -321,6 +352,7 @@ FF.UI.RegisterPage("dashboard", function(parent)
   end
   FF:On("FF_DASH_CHANGED", function() FF.Kit.refreshSoon(page, "dashboard") end)
   FF:On("FF_DEALS_CHANGED", function() FF.Kit.refreshSoon(page, "dashboard") end)
+  FF:On("FF_ROUND_CHANGED", function() FF.Kit.refreshSoon(page, "dashboard") end)
   page:SetScript("OnShow", function() Dash.ScanBags(); page:Refresh() end)
   Dash.page = page
   page:SetScript("OnSizeChanged", function() if page:IsShown() then page:Refresh() end end)

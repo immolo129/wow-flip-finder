@@ -3,6 +3,8 @@
 local _, FF = ...
 local Scan = {}
 FF.Scan = Scan
+-- what the last price check of an item saw (this session only): itemID -> { t, units, auctions, lowest }
+Scan.seen = {}
 
 local AH = C_AuctionHouse
 local queue, job = {}, nil
@@ -200,9 +202,11 @@ FF:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
   -- the ladder holds other players' listings (we can't buy our own); ladder.own maps our own
   -- auction ids to their unit price (used by the cancel scan)
   local ladder = { own = {} }
+  local units = 0
   for i = 1, AH.GetNumCommoditySearchResults(itemID) do
     local r = AH.GetCommoditySearchResultInfo(itemID, i)
     if r and r.unitPrice then
+      units = units + (r.quantity or 0)
       local mine = r.numOwnerItems or 0
       if mine > 0 and r.auctionID then ladder.own[r.auctionID] = r.unitPrice end
       if mine < (r.quantity or 0) then
@@ -210,6 +214,7 @@ FF:On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
       end
     end
   end
+  Scan.seen[itemID] = { t = time(), units = units, lowest = ladder[1] and ladder[1].price }
   finish(ladder)
 end)
 
@@ -224,6 +229,7 @@ FF:On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     end
   end
   table.sort(ladder, function(a, b) return a.price < b.price end)
+  Scan.seen[job.itemKey.itemID] = { t = time(), auctions = #ladder, lowest = ladder[1] and ladder[1].price }
   finish(ladder)
 end)
 

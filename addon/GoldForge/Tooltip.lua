@@ -70,6 +70,39 @@ local function addLines(tooltip, itemID)
     local r, g = p < 30 and 1 or (p < 60 and 1 or 0.4), p < 30 and 0.3 or (p < 60 and 0.8 or 1)
     tooltip:AddDoubleLine("Sell chance", string.format("%d%%", p + 0.5), 1, 1, 1, r, g, 0.3)
   end
+  -- trend: the realm's market value against its 60-day price (rising = above, falling = below)
+  if s.realm and s.historical and s.historical > 0 then
+    local t = (s.realm / s.historical - 1) * 100
+    local word = t >= 15 and "rising" or (t <= -15 and "falling" or "steady")
+    tooltip:AddDoubleLine("Trend vs 60 days", string.format("%+d%% (%s)", t + (t < 0 and -0.5 or 0.5), word), 1, 1, 1,
+      t <= -15 and 0.94 or (t >= 15 and 0.42 or 0.8), t <= -15 and 0.42 or (t >= 15 and 0.82 or 0.8), t <= -15 and 0.38 or (t >= 15 and 0.48 or 0.8))
+  end
+  -- what your last price check of it saw (this session)
+  local seen = FF.Scan and FF.Scan.seen[itemID]
+  if seen then
+    local ago = math.floor((time() - seen.t) / 60)
+    local what = seen.units and (BreakUpLargeNumbers and BreakUpLargeNumbers(seen.units) or tostring(seen.units)) .. " units"
+      or (seen.auctions .. " auctions")
+    tooltip:AddDoubleLine("Listed (your scan, " .. (ago < 1 and "just now" or (ago .. " min ago")) .. ")", what, 1, 1, 1, 1, 1, 1)
+  end
+  -- your cost and the Post settings this item uses
+  local avg, info
+  if FF.Ledger then avg, info = FF.Ledger.AvgCost(itemID) end
+  if avg then tooltip:AddDoubleLine(string.format("Your average cost (%d buys)", info.n), FF.Money(avg), 1, 1, 1) end
+  if FF.Post and FF.Post.ProfileKey then
+    local stack = select(8, C_Item.GetItemInfo(itemID))
+    local key = FF.Post.ProfileKey(itemID, (stack or 1) > 1)
+    local p = FF.Post.Profile(key)
+    local floor, src = FF.Post.Floor(p, FF.Value(itemID), avg)
+    tooltip:AddDoubleLine("Post: " .. FF.Post.ProfileName(key), "min " .. FF.Money(floor) .. (src == "cost" and " (your cost)" or ""), 1, 1, 1, 0.8, 0.8, 0.8)
+  end
+  -- prices are only as fresh as the last /reload
+  if FF.Session then
+    local age, col, m = FF.Session.PricesAgeText()
+    if age then
+      tooltip:AddDoubleLine("TSM prices loaded", col .. age .. " ago|r" .. (m >= 60 and " · /reload" or ""), 1, 1, 1)
+    end
+  end
   craftLines(tooltip, itemID, false)
   farmLines(tooltip, itemID, false)
   tooltip:Show()
