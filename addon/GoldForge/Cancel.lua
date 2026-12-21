@@ -18,7 +18,7 @@ end
 
 -- decide what to do with one auction, given the other players' listings
 local function judge(row, ladder)
-  local p = FF.Post.ProfileFor(row.itemID, row.isCommodity)
+  local p = FF.Post.WithMoved(FF.Post.ProfileFor(row.itemID, row.isCommodity), row.itemID)
   if row.isCommodity then
     row.mine = ladder and ladder.own and ladder.own[row.auctionID] or row.mine
   end

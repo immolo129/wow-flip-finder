@@ -148,9 +148,42 @@ function Post.BaitText(b)
     b.levels > 1 and (" and up (" .. b.levels .. " prices)") or "")
 end
 
+-- ---------- moving items between factions ----------
+-- Transfer mode (neutral AH only): list at what you paid, so your character of the other faction can buy
+-- it back there; your purchases are shared by all your characters, so the cost goes with the item.
+-- Items moved that way need more on the other side: the neutral AH kept 15%, so their minimum is
+-- "Moved: min % of cost" (125) until they're posted again.
+local MOVED_DAYS = 14
+local function transfers() FF.db.transfers = FF.db.transfers or {}; return FF.db.transfers end
+local function atNeutral() return FF.Factions and FF.Factions.House() == "Neutral" end
+function Post.TransferOn() return FF.db.post.transferMode and atNeutral() or false end
+function Post.IsMoved(itemID)
+  local t = transfers()[itemID]
+  return t and time() - t < MOVED_DAYS * 86400 or false
+end
+-- the profile with the moved-items minimum when it applies
+function Post.WithMoved(p, itemID)
+  if not Post.IsMoved(itemID) or atNeutral() then return p, false end
+  local pct = math.max(p.costPct or 0, FF.db.post.movedPct or 125)
+  return setmetatable({ costPct = pct }, { __index = p }), true
+end
+
 -- price for one row from the competition. -> price (per unit) and a note, or nil and the reason
 function Post.Price(row, ladder)
-  local p = row.profile or Post.ProfileFor(row.itemID, row.isCommodity)
+  if Post.TransferOn() then
+    row.lowest = ladder and ladder[1] and ladder[1].price
+    row.floor, row.floorSrc = nil, nil
+    if not row.avgCost then
+      row.why = "Transfer mode lists items at what you paid, and Gold Forge has no purchases of this one. Turn Transfer mode off to price it normally."
+      return nil, "No cost: not moved"
+    end
+    row.transfer = true
+    row.why = "Transfer mode: listed at what you paid (" .. FF.Money(row.avgCost) .. "), so your character of the other faction can buy it "
+      .. "back here and the cost goes with it. The neutral AH keeps 15% when it sells. Anyone can buy it, so buy it back soon."
+    return math.ceil(row.avgCost), "Transfer at your cost"
+  end
+  local p, moved = Post.WithMoved(row.profile or Post.ProfileFor(row.itemID, row.isCommodity), row.itemID)
+  row.moved = moved
   local v = row.value
   local floor, src = Post.Floor(p, v, row.avgCost)
   local normal, cap = math.max(v * p.normalPct / 100, floor), math.max(v * p.maxPct / 100, floor)
@@ -309,7 +342,16 @@ function Post.NextRow()
 end
 
 FF:On("AUCTION_HOUSE_AUCTION_CREATED", function()
-  if posting then posting.state = "posted"; posting = nil; changed() end
+  if posting then
+    -- remember items moved through the neutral AH; once posted on a faction AH they're done moving
+    if posting.transfer then
+      transfers()[posting.itemID] = time()
+      FF.Log(string.format("post: %s moved (transfer at %d)", posting.name or "?", posting.price or 0))
+    elseif transfers()[posting.itemID] and not atNeutral() then
+      transfers()[posting.itemID] = nil
+    end
+    posting.state = "posted"; posting = nil; changed()
+  end
 end)
 FF:On("AUCTION_HOUSE_POST_WARNING", function()
   if posting then
@@ -385,11 +427,19 @@ FF.UI.RegisterPage("post", function(parent)
   local line = set:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(unpack(COL.line)); line:SetHeight(1)
   line:SetPoint("TOPLEFT", 14, -120); line:SetPoint("RIGHT", -14, 0)
   field("Min stack value (gold)", cfg, "minValue", 10000, "Skip items whose whole stack in your bags is worth less than this. (All items.)", 14, -126, 150)
+  field("Moved: min % of cost", cfg, "movedPct", nil,
+    "Items you moved through the neutral AH with Transfer mode: never post them under this % of what you paid. The neutral AH kept 15%, so 125 still leaves about 5% profit after the 5% cut. (All items.)", 296, -126, 140)
+  local transfer = K.checkbox(set, "Transfer mode (neutral AH)", function() return cfg().transferMode end,
+    function(v) cfg().transferMode = v; page:Refresh() end)
+  transfer:SetPoint("TOPLEFT", 450, -128)
+  K.explain(transfer, "Transfer mode", "At the neutral auction house (Booty Bay, Gadgetzan, Everlook) only: lists items at what you paid, "
+    .. "so your character of the other faction can buy them back there. Use it to move cheap items to the faction where they sell for more "
+    .. "(see Cross-faction). Turn it off when you're done: anyone can buy what you list.")
   field("Cost: last days", cfg, "costDays", nil,
     "Your average cost uses purchases from this many days back. Older ones are forgotten. (All items.)", 170, -126, 120)
   local only = K.checkbox(set, "Only items I flipped", function() return cfg().onlyFlipped end, function(v) cfg().onlyFlipped = v end)
-  only:SetPoint("TOPLEFT", 310, -150)
-  local profNote = text(set, 10, COL.dim); profNote:SetPoint("TOPLEFT", 480, -153); profNote:SetPoint("RIGHT", -14, 0); profNote:SetJustifyH("LEFT")
+  only:SetPoint("TOPLEFT", 450, -152)
+  K.explain(profCap, "Settings for", "The top two rows are the rules for one kind of item: pick it here. The bottom row is for all items.")
 
   -- actions
   local scan = button(page, "Scan bags", 110, 28, "ghost", function() Post.Scan() end)
@@ -400,6 +450,7 @@ FF.UI.RegisterPage("post", function(parent)
   end)
   nextBtn:SetPoint("LEFT", scan, "RIGHT", 10, 0)
   local state = K.pill(page, "Idle"); state:SetPoint("LEFT", nextBtn, "RIGHT", 12, 0)
+  local transferNote = text(page, 11, COL.muted); transferNote:SetPoint("LEFT", state, "RIGHT", 14, 0)
 
   -- list
   local list = box(page, COL.card, COL.line)
@@ -471,7 +522,10 @@ FF.UI.RegisterPage("post", function(parent)
   function page:Refresh()
     for _, f in ipairs(fields) do f.Refresh() end
     pick:Refresh(); dur:Refresh(); below:Refresh(); only:Refresh()
-    profNote:SetText("Top two rows: per kind of item. This row: all items.")
+    transfer:Refresh()
+    transferNote:SetText(not cfg().transferMode and ""
+      or (Post.TransferOn() and "|cffe8b13aTransfer mode: items are listed at what you paid.|r"
+      or "|cffa1a1a6Transfer mode is on, but only works at the neutral auction house.|r"))
     state:Set(Post.state, Post.state == "Ready" and COL.green or COL.muted)
     local nr = Post.NextRow()
     nextBtn:SetLabel(nr and ("Post next: " .. (nr.name or "")):sub(1, 22) or "Post next")

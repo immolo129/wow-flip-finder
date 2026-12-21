@@ -28,7 +28,7 @@ local FONT = "Interface\\AddOns\\GoldForge\\Media\\Inter-Regular.ttf"
 local FONT_B = "Interface\\AddOns\\GoldForge\\Media\\Inter-SemiBold.ttf"
 local FALLBACK = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local W, H, SIDE, HEAD = 1120, 640, 176, 44      -- default size; the window can be resized
-local MIN_W, MIN_H = 1080, 560   -- 1080: room for every Simple mat flips column
+local MIN_W, MIN_H = 1080, 600   -- 1080: room for every Simple mat flips column; 600: the whole menu
 local ROW_H = 30
 
 local function box(parent, bg, border, level)
@@ -1020,6 +1020,7 @@ local NAV = {
   { key = "cancel", name = "Cancel scan", icon = "Interface\\Icons\\Spell_ChargeNegative" },
   { key = "crafting", name = "Crafting", icon = "Interface\\Icons\\Trade_BlackSmithing" },
   { key = "invest", name = "Investments", icon = "Interface\\Icons\\INV_Misc_Coin_17" },
+  { key = "factions", name = "Cross-faction", icon = "Interface\\Icons\\INV_Misc_Map_01" },
   { key = "farm", name = "Gold Guide", icon = "Interface\\Icons\\INV_Misc_Pelt_Wolf_01" },
   { sep = true },
   { key = "earnings", name = "Earnings", icon = "Interface\\Icons\\INV_Misc_Coin_02" },
@@ -1105,7 +1106,7 @@ local function build()
       y = y - 14
     else
       local b = CreateFrame("Button", nil, side)
-      b:SetPoint("TOPLEFT", 6, y); b:SetPoint("TOPRIGHT", -6, y); b:SetHeight(28)
+      b:SetPoint("TOPLEFT", 6, y); b:SetPoint("TOPRIGHT", -6, y); b:SetHeight(26)
       b.bg = b:CreateTexture(nil, "BACKGROUND"); b.bg:SetAllPoints(); b.bg:SetColorTexture(0.91, 0.69, 0.23, 0.10)
       b.bar = b:CreateTexture(nil, "ARTWORK"); b.bar:SetColorTexture(unpack(COL.gold))
       b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT"); b.bar:SetWidth(3)
@@ -1122,7 +1123,7 @@ local function build()
       b:SetScript("OnEnter", function(s) if current ~= s.key then s.label:SetTextColor(unpack(COL.text)) end end)
       b:SetScript("OnLeave", function(s) if current ~= s.key then s.label:SetTextColor(unpack(s.soon and COL.dim or COL.muted)) end end)
       table.insert(nav, b)
-      y = y - 30
+      y = y - 27
     end
   end
   local foot = text(side, 10, COL.dim); foot:SetPoint("BOTTOMLEFT", 14, 12); foot:SetWidth(SIDE - 28)

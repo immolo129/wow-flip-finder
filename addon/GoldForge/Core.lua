@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.21.0"
+FF.version = "0.22.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -62,6 +62,8 @@ local DEFAULTS = {
     minValue = 1000,        -- don't bother with items worth less than this (10s)
     onlyFlipped = false,    -- only post items bought with Gold Forge
     costDays = 30,          -- average cost uses purchases from this many days back
+    transferMode = false,   -- at the neutral AH: list at your cost, to move items to your other faction
+    movedPct = 125,         -- items moved that way: never post under this % of your cost
     profiles = {
       -- floorPct: never below this % of value; costPct: never below this % of your average cost (0 = off);
       -- normalPct: no competition; maxPct: never above; undercut in copper (0 = match the cheapest);
@@ -99,6 +101,12 @@ local DEFAULTS = {
            items = {},      -- My mats: itemID -> true
            hidden = {} },   -- hidden from Most traded materials: itemID -> true
   earnings = { range = 7, onlyFlipped = false },
+  -- Cross-faction: prices per auction house from your scans, shared by all your characters
+  factions = { minProfit = 100, minPct = 25, minSold = 5, maxListed = 0, maxAgeH = 2, hideInflated = true, onlyFav = false },
+  houses = {},              -- "Alliance" / "Horde" / "Neutral" -> itemID -> { time, lowest price, units listed }
+  houseInfo = {},           -- house -> { t = last scan, who = character }
+  favourites = {},          -- Cross-faction favourites: itemID -> true
+  transfers = {},           -- items moved through the neutral AH: itemID -> when
   page = "commodity",
   log = {},
 }

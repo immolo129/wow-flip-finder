@@ -248,6 +248,23 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   vendor: guaranteed profit, no reselling. Uses the game's own vendor prices, so it works without TSM.
 - **Earnings, By item:** for every item you flipped: units bought and sold, average cost, spent, earned and profit on
   the units that sold. Sales are matched to purchases by item name.
+- **Cross-faction:** every scan (Sniper, Simple mat flips, Post, Cancel, alerts) remembers the lowest price and how many
+  are listed at the auction house you're at: **Alliance**, **Horde** or **Neutral** (Booty Bay, Gadgetzan, Everlook).
+  Gold Forge's data is shared by all characters on your account, so after a scan on each side the page lists items
+  that are cheaper at one house than they sell for at another, with the **profit after every cut**: 5% at a faction
+  AH, 15% at the neutral one, and for Alliance ↔ Horde also the neutral AH's 15% for moving it (so it needs about 21%
+  more just to break even; aim for 25%). Columns: buy at / price, sell at / price, profit per unit, %, region sold per
+  day, units listed where you'd sell, **Rec. qty** (at most one day of region sales) and how old the data is.
+  Filters: min profit per unit, min profit %, min sold/day, max listed, max data age (2 h), hide over 2x value, only
+  favourites (click **\*** on a row). Prices are kept for 3 days. Only scans on characters of this account count,
+  and a price is only as fresh as your last scan there.
+  - **Export shown** gives the shown items as a TSM group import string (`i:…`), an Auctionator shopping list and a
+    Gold Forge string (`GF:…`). **Import as list** turns a `GF:` or TSM string into a Gold Forge list.
+  - **Moving items:** on the Post page tick **Transfer mode (neutral AH)**. At the neutral auction house it lists items
+    at what you paid, so your character of the other faction can buy them back there (anyone can buy them, so do it
+    soon). Your purchases are shared by all your characters, so the cost goes with the item. Items moved that way
+    then need **Moved: min % of cost** (125%) on the other side, because the neutral AH kept 15%. That lasts until
+    you post them on a faction AH, or 14 days.
 - **Earnings, Costs:** every purchase, with what it cost per unit and the item's average cost now (what Post uses).
   **Counted / Left out** switches one purchase (leave out things you bought for your own use); **Reset item** leaves
   out every purchase of that item so far, for example after its price crashed. This only changes the cost Post uses,
