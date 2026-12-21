@@ -313,6 +313,11 @@ end
 Sniper.deals = { commodity = {}, items = {}, vendor = {}, disenchant = {} }
 Sniper.progress = { commodity = {}, items = {}, vendor = {}, disenchant = {} }
 Sniper.mode = nil
+-- Keep scanning: items that weren't deals last round, with the cheapest price and amount listed they had
+-- then. If a later round's browse shows the same, the item is skipped without asking the AH again.
+Sniper.unchanged = { commodity = {}, items = {}, vendor = {}, disenchant = {} }
+local function sigOf(r) return r and r.minPrice and (r.minPrice .. ":" .. tostring(r.totalQuantity)) or nil end
+local function keyOf(key) return key.itemID .. ":" .. tostring(key.itemLevel or 0) end
 function Sniper.Config(mode)
   if mode == "items" then return FF.db.items end
   if mode == "vendor" then return FF.db.vendor end
@@ -395,6 +400,8 @@ function Sniper.Start(mode, isRescan)
   local myRun = runID
   local cfg = Sniper.Config(mode)
   local group = Sniper.Group(cfg.group)
+  Sniper.rescan = isRescan and true or false
+  if not isRescan then Sniper.unchanged[mode] = {} end
   if isRescan then
     -- keep last round's deals on screen; each is re-checked this round (see Sniper.Merge)
     for _, d in ipairs(Sniper.deals[mode]) do d.stale = true end
@@ -449,6 +456,7 @@ function Sniper.Candidates(mode, results, myRun)
   local cands = {}
   for _, r in ipairs(results) do
     local key = r.itemKey
+    local before = #cands
     if r.fromList and key then
       local info = itemInfo(key)
       local commodity = isCommodity(key, info)
@@ -489,8 +497,12 @@ function Sniper.Candidates(mode, results, myRun)
         end
       end
     end
+    -- remember what the browse showed, for "unchanged since last round" (not for list items: no browse data)
+    if #cands > before and not r.fromList then cands[#cands].sig = sigOf(r) end
   end
   if cfg.fastFirst ~= false then table.sort(cands, function(a, b) return a.sold > b.sold end) end
+  local same = Sniper.unchanged[mode] or {}
+  Sniper.unchanged[mode] = same
   FF.Log(string.format("browse: %d items, %d candidates", #results, #cands))
   local p = { state = "Checking", group = group.name, items = #results, total = #cands, done = 0, listed = 0, deals = 0,
               pct = (mode == "vendor" or mode == "disenchant") and (100 - cfg.marginPct) or cfg.maxPct,
@@ -499,20 +511,28 @@ function Sniper.Candidates(mode, results, myRun)
   progress(mode, p)
   if #cands == 0 then return Sniper.Done(mode, myRun) end
 
-  -- 2. load each candidate's price list and apply the deal rules
+  -- 2. load each candidate's price list and apply the deal rules. With a fresh Fast scan, items it shows
+  -- aren't deals are judged from it without asking the AH; only the likely deals get a live price check.
+  local evaluate = mode == "commodity" and Sniper.Evaluate or (mode == "vendor" or mode == "disenchant") and Sniper.EvaluateVendor
+    or Sniper.EvaluateItems
+  local fastSkipped, unchangedSkipped = 0, 0
   for _, c in ipairs(cands) do
-    local function done(ladder)
+    local function done(ladder, unchanged)
       if myRun ~= runID then return end
       p.done = p.done + 1
       p.current = c
+      if unchanged then
+        progress(mode, p)
+        if p.done == p.total then Sniper.Done(mode, myRun) end
+        return
+      end
       if ladder and ladder[1] then p.listed = p.listed + 1 end
-      local evaluate = mode == "commodity" and Sniper.Evaluate or (mode == "vendor" or mode == "disenchant") and Sniper.EvaluateVendor
-        or Sniper.EvaluateItems
       local ok, deal, why = pcall(evaluate, c.key.itemID, ladder, c.value, cfg, cut)
       if not ok then
         FF.Log("error checking " .. tostring(c.info.name) .. ": " .. tostring(deal))
         deal, why = nil, "error (see log)"
       end
+      if c.sig then same[keyOf(c.key)] = (not deal) and c.sig or nil end
       if deal then
         deal.itemKey, deal.name, deal.quality, deal.link = c.key, c.info.name, c.info.quality, c.info.link
         deal.isCommodity, deal.stats, deal.mode = c.commodity, FF.Stats(c.key.itemID), mode
@@ -534,8 +554,22 @@ function Sniper.Candidates(mode, results, myRun)
       progress(mode, p)
       if p.done == p.total then Sniper.Done(mode, myRun) end
     end
-    if c.commodity then FF.Scan.Commodity(c.key.itemID, done) else FF.Scan.Items(c.key, done) end
+    local fast = FF.Fast and FF.Fast.Ladder(c.key.itemID)
+    local fastDeal
+    if fast then
+      local ok, d = pcall(evaluate, c.key.itemID, fast, c.value, cfg, cut)
+      fastDeal = ok and d
+    end
+    if Sniper.rescan and c.sig and same[keyOf(c.key)] == c.sig then
+      unchangedSkipped = unchangedSkipped + 1
+      done(nil, true)      -- Keep scanning: same price and amount as last round, and it wasn't a deal then
+    elseif fast ~= nil and not fastDeal then
+      fastSkipped = fastSkipped + 1
+      done(fast or {})     -- the Fast scan shows it isn't a deal (or isn't listed): no query needed
+    elseif c.commodity then FF.Scan.Commodity(c.key.itemID, done) else FF.Scan.Items(c.key, done) end
   end
+  if fastSkipped > 0 then FF.Log(string.format("sniper: %d of %d judged from the Fast scan", fastSkipped, #cands)) end
+  if unchangedSkipped > 0 then FF.Log(string.format("sniper: %d of %d unchanged since last round", unchangedSkipped, #cands)) end
 end
 
 -- "Keep scanning": a short pause between rounds, and it stops by itself after 30 minutes so it

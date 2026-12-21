@@ -339,17 +339,29 @@ local function priceRows(my)
   Mats.total, Mats.done = #Mats.rows, 0
   if Mats.total == 0 then Mats.state = "Done"; changed(); return end
   Mats.state = "Checking prices"
+  -- with a fresh Fast scan, items it shows aren't flips are judged from it; only flips get a live check
+  local fastUsed = 0
   for _, row in ipairs(Mats.rows) do
-    FF.Scan.Commodity(row.itemID, function(ladder)
-      if my ~= runID then return end
-      if ladder then
-        Mats.Evaluate(row, ladder)
-      else
-        row.verdict, row.why = "noanswer", "The auction house didn't answer for this item. Scan again."
-      end
+    local fast = FF.Fast and FF.Fast.Ladder(row.itemID)
+    if fast ~= nil then Mats.Evaluate(row, fast or {}) end
+    if fast ~= nil and row.verdict ~= "flip" then
+      row.fromFast = true
+      fastUsed = fastUsed + 1
       stepDone(my)
-    end)
+    else
+      row.fromFast = nil
+      FF.Scan.Commodity(row.itemID, function(ladder)
+        if my ~= runID then return end
+        if ladder then
+          Mats.Evaluate(row, ladder)
+        else
+          row.verdict, row.why = "noanswer", "The auction house didn't answer for this item. Scan again."
+        end
+        stepDone(my)
+      end)
+    end
   end
+  if fastUsed > 0 then FF.Log(string.format("mat flips: %d of %d judged from the Fast scan", fastUsed, #Mats.rows)) end
   changed()
 end
 

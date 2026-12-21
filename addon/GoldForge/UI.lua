@@ -953,7 +953,9 @@ local function buildSniperPage(parent, mode)
     local w = prog.track:GetWidth()
     prog.bar:SetWidth(math.max(0.01, (ptotal > 0 and done / ptotal or 0) * (w > 0 and w or 1)))
     prog.left:SetText(string.format("%d checked · %d with listings · %d deals", done, p.listed or 0, p.deals or 0))
-    prog.right:SetText(p.group and string.format("%s · %s items · %d%% of %s", p.group, p.items or "?", p.pct or cfg().maxPct, p.source or "value") or "")
+    local fi = FF.Fast and FF.Fast.Info()
+    prog.right:SetText(p.group and (string.format("%s · %s items · %d%% of %s", p.group, p.items or "?", p.pct or cfg().maxPct, p.source or "value")
+      .. (fi and fi.fresh and string.format(" · Fast scan %d min ago", (time() - fi.t) / 60) or "")) or "")
   end
   page:SetScript("OnSizeChanged", function() page:Refresh() end)
   return page
@@ -1183,6 +1185,17 @@ local function build()
   frame.tsm = pill(head, "", COL.green); frame.tsm:SetPoint("RIGHT", frame.gold, "LEFT", -6, 0)
   frame.region = pill(head, "", COL.muted); frame.region:SetPoint("RIGHT", frame.tsm, "LEFT", -6, 0)
   frame.faction = pill(head, "", COL.muted); frame.faction:SetPoint("RIGHT", frame.region, "LEFT", -6, 0)
+  -- Fast scan: the whole auction house in one request (once per 15 minutes); snipers and mat flips use it
+  frame.fast = flatButton(head, "Fast scan", 118, 24, "ghost", function() FF.Fast.Start() end)
+  frame.fast:SetPoint("RIGHT", frame.faction, "LEFT", -10, 0)
+  explain(frame.fast, "Fast scan", function()
+    local i = FF.Fast.Info()
+    return "Reads every auction on this auction house in one request: Blizzard allows it once every 15 minutes. "
+      .. "For 20 minutes after it, the snipers and Simple mat flips judge every item from it and only check the "
+      .. "likely deals live, so scans take a fraction of the time. Nothing is bought from it."
+      .. (i and string.format("\n\nLast Fast scan: %d auctions of %d items, %d min ago at the %s auction house.",
+        i.auctions, i.items, (time() - i.t) / 60, i.house) or "")
+  end)
 
   -- sidebar
   local side = box(frame, COL.side, COL.line)
@@ -1267,6 +1280,17 @@ function UI.Header()
     frame.tsm:Set(age and ("TSM · " .. age .. " ago") or "TSM data", not m and COL.green or m >= 120 and COL.red or m >= 60 and COL.gold or COL.green)
   end
   frame.gold:Set(FF.Money(GetMoney()), COL.gold)
+  -- Fast scan button: busy, ready, or how long until it's allowed again
+  if FF.Fast and frame.fast then
+    local f, wait, info = FF.Fast, FF.Fast.Wait(), FF.Fast.Info()
+    local label, style
+    if f.state == "Asking" then label, style = "Fast scan…", "ghost"
+    elseif f.state == "Reading" then label, style = string.format("Reading %d%%", (f.total or 0) > 0 and f.done / f.total * 100 or 0), "ghost"
+    elseif wait > 0 then label, style = string.format("Fast scan in %dm", math.ceil(wait / 60)), "ghost"
+    else label, style = "Fast scan", (AuctionHouseFrame and AuctionHouseFrame:IsShown()) and "primary" or "ghost" end
+    if info and info.fresh and (f.state == "Done" or wait > 0) then label = label .. " ·" end
+    frame.fast:SetLabel(label); frame.fast:SetStyle(style)
+  end
 end
 
 -- Redraw a page at most once per REFRESH_GAP. A scan sends several updates per item (progress,
@@ -1359,6 +1383,7 @@ end
 -- ---------- events ----------
 FF:On("FF_DEALS_CHANGED", function() UI.Refresh() end)
 FF:On("FF_DE_CHANGED", function() UI.Refresh() end)
+FF:On("FF_FAST_CHANGED", function() UI.Header(); UI.Refresh() end)
 local lastAlert = 0
 FF:On("FF_NEW_DEAL", function()
   if not FF.db.alerts.sound or GetTime() - lastAlert < 3 then return end

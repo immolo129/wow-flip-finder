@@ -192,6 +192,15 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   (daily sold or sell chance), then checks each one's full price list for a **resell gap**: the cheap listings
   must be followed by a price jump of at least *Resell gap %*, or there's nothing to resell into.
   *Keep scanning* repeats the scan.
+- **Fast scan** (button at the top of the window, at the auction house): reads every auction on the auction house in
+  one request, the "full scan" TSM, Auctionator and Zygor use. Blizzard allows it once every 15 minutes; the button
+  counts down. For 20 minutes after it (at the same auction house), the snipers and Simple mat flips judge every item
+  from it and only ask the AH live about the items that look like deals, so a scan takes a fraction of the time. It
+  has no auction ids, so nothing is bought from it: buying still goes through the live check and your clicks. It also
+  fills Cross-faction prices for every item.
+- **Keep scanning is quicker too:** from the second round on, items whose cheapest price and amount listed are the
+  same as last round, and weren't deals then, are skipped. Deals are always checked again, and *Start scan* checks
+  everything.
 - **Buying is always your click:** commodities are *Buy* then *Confirm* (the game shows the real total first);
   single auctions are one click to refresh, then one click per auction. Bought items go to your mailbox.
 - **Settings:** max % of value, daily sold / sell chance, max quantity, resell gap, price tolerance, min ROI,

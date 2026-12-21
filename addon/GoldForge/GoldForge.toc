@@ -2,7 +2,7 @@
 ## Title: Gold Forge
 ## Notes: Private flipping helper for WoW: Forever. Finds deals on the auction house using TradeSkillMaster's price and sales data.
 ## Author: immolo129
-## Version: 0.24.1
+## Version: 0.25.0
 ## OptionalDeps: TradeSkillMaster
 ## SavedVariables: GoldForgeDB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
@@ -11,6 +11,7 @@ Core.lua
 Prices.lua
 Tooltip.lua
 Scan.lua
+FastScan.lua
 Sniper.lua
 Disenchant.lua
 UI.lua
