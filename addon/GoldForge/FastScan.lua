@@ -12,6 +12,7 @@ Fast.FRESH = 20 * 60      -- the data is used for this long after the scan
 local BATCH = 1000        -- auctions read per frame, so the game doesn't freeze
 
 local data = nil          -- { t, house, items = { [itemID] = ladder }, auctions, n }
+local read                -- reads the answer (below)
 local pending = false
 
 local function changed() FF:Fire("FF_FAST_CHANGED") end
@@ -48,21 +49,42 @@ function Fast.Start()
   Fast.state, Fast.done, Fast.total = "Asking", 0, 0
   FF.Log("fast scan: asking for every auction")
   C_AuctionHouse.ReplicateItems()
-  -- no answer in a minute (the server can ignore it): give up, so the page doesn't wait for ever
-  C_Timer.After(60, function()
-    if pending and Fast.state == "Asking" then
+  -- Don't rely on REPLICATE_ITEM_LIST_UPDATE alone (it may not fire on Forever): like Zygor, watch the
+  -- number of auctions that have arrived, and read them once it has stopped growing for a moment.
+  local started, lastN, lastGrow = GetTime(), 0, GetTime()
+  local function watch()
+    if not pending or Fast.state == "Reading" or Fast.state == "Done" then return end
+    local n = C_AuctionHouse.GetNumReplicateItems() or 0
+    if n > lastN then
+      lastN, lastGrow = n, GetTime()
+      Fast.state, Fast.total = "Receiving", n
+      changed()
+    end
+    if n > 0 and GetTime() - lastGrow >= 2 then
+      Fast.state, Fast.total = "Reading", n
+      FF.Log(string.format("fast scan: %d auctions arrived", n))
+      read(n)
+      return
+    end
+    if n == 0 and GetTime() - started > 60 then
       pending = false
       Fast.state = "No answer"
       FF.Log("fast scan: no answer from the auction house")
-      FF.Kit.status("The auction house didn't answer the Fast scan. Normal scans still work.")
+      FF.Kit.status("The auction house didn't answer the Fast scan (it may still be on Blizzard's 15-minute wait). Normal scans still work.")
       changed()
+      return
     end
-  end)
+    C_Timer.After(0.5, watch)
+  end
+  C_Timer.After(0.5, watch)
   changed()
 end
 
+-- busy talking to the AH (other queries would be ignored meanwhile)
+function Fast.Busy() return Fast.state == "Asking" or Fast.state == "Receiving" end
+
 -- read the answer in batches; one ladder per item, own auctions left out, same prices merged
-local function read(total)
+function read(total)
   local me = UnitName and UnitName("player")
   local byItem, rows = {}, 0
   local i = 0
@@ -110,7 +132,7 @@ local function read(total)
 end
 
 FF:On("REPLICATE_ITEM_LIST_UPDATE", function()
-  if not pending or Fast.state ~= "Asking" then return end
+  if not pending or (Fast.state ~= "Asking" and Fast.state ~= "Receiving") then return end
   local total = C_AuctionHouse.GetNumReplicateItems() or 0
   Fast.state, Fast.total = "Reading", total
   read(total)

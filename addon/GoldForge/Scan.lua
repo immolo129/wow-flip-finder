@@ -60,7 +60,7 @@ function Scan.Next()
   if job or #queue == 0 then return end
   if not isOpen() then queue = {}; return end
   -- while the Fast scan waits for its answer the AH is busy with it: other queries would get no answer
-  if FF.Fast and FF.Fast.state == "Asking" then C_Timer.After(0.5, Scan.Next); return end
+  if FF.Fast and FF.Fast.Busy() then C_Timer.After(0.5, Scan.Next); return end
   -- a single-auction buy is in progress: its search must stay the latest one
   if GetTime() < holdUntil and not (queue[1] and queue[1].now) then C_Timer.After(0.3, Scan.Next); return end
   if not mayAsk() then
@@ -97,7 +97,7 @@ local function arm(j)
   C_Timer.After(TIMEOUT, function()
     if job ~= j or j.token ~= token then return end
     -- the Fast scan has the AH busy: wait for it instead of counting this as no answer
-    if FF.Fast and FF.Fast.state == "Asking" then return arm(j) end
+    if FF.Fast and FF.Fast.Busy() then return arm(j) end
     if j.kind == "browse" and j.gotPage then
       -- the pages stopped coming: use what arrived rather than nothing
       local res = AH.GetBrowseResults() or {}

@@ -193,7 +193,7 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   must be followed by a price jump of at least *Resell gap %*, or there's nothing to resell into.
   *Keep scanning* repeats the scan.
 - **Fast scan** (button at the top of the window, at the auction house): reads every auction on the auction house in
-  one request, the "full scan" TSM, Auctionator and Zygor use. Blizzard allows it once every 15 minutes; the button
+  one request (the button shows the auctions arriving, then reading them), the "full scan" TSM, Auctionator and Zygor use. Blizzard allows it once every 15 minutes; the button
   counts down. For 20 minutes after it (at the same auction house), the snipers and Simple mat flips judge every item
   from it and only ask the AH live about the items that look like deals, so a scan takes a fraction of the time. It
   has no auction ids, so nothing is bought from it: buying still goes through the live check and your clicks. It also
@@ -229,8 +229,7 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   *Min profit*, *Min ROI %*, *Budget* and *Max days* (of region sales). Buy is one click, then Confirm. Collect
   the mail and post on the **Post** page, which prices against the cheapest other listing: the shelf. A plan whose
   post price is under the Post page minimum (including *Min % of your cost*) shows as "postmin", not as a flip.
-  **Safety rules** (second row of settings): *Buy ceiling %* (never pay over 90% of value for a unit), *Min gap %*
-  (the post price must be 10% over the dearest unit bought), *Min units* (fewer than 5 cheap units under the shelf
+  **Safety rules** (second row of settings): *Min units* (fewer than 5 cheap units under the shelf
   are probably bait), *Min sell chance %* (20%: TSM's region sell rate; unknown isn't blocked), *Price tolerance %*
   (1%: prices this close count as one when finding the shelf) and *Budget: not more than my gold*. *Max days* takes
   fractions too: 0.25 = at most a quarter of a day's region sales.

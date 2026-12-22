@@ -1,7 +1,7 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.25.2"
+FF.version = "0.25.3"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
@@ -105,8 +105,8 @@ local DEFAULTS = {
   -- Simple mat flips: buy under the shelf, post just under it
   mats = { scope = "top", topN = 100, shelfPct = 15, shelfMin = 20, minProfit = 10000, minRoi = 10,
            budget = 10000000, maxDays = 1, onlyFlips = false,
-           buyMaxPct = 90,  -- never pay over this % of value
-           minGap = 10,     -- post price at least this % over the dearest unit bought
+           buyMaxPct = 0,   -- never pay over this % of value (0 = off; not on the page any more)
+           minGap = 0,      -- post price at least this % over the dearest unit bought (0 = off; not on the page)
            minUnits = 5,    -- fewer cheap units than this = probably bait
            minChance = 20,  -- region sell chance at least this % (0 = off)
            tolerance = 1,   -- prices within this % count as one when finding the shelf

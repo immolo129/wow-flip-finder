@@ -212,7 +212,7 @@ function Mats.Evaluate(row, ladder)
   if vendorBuy and vendorBuy > 0 and vendorBuy - 1 < cap then cap = vendorBuy - 1; row.vendorCap = vendorBuy end
   local maxUnits = math.floor(row.soldPerDay * c.maxDays)
   -- never pay more than the buy ceiling (% of value) for a unit, and never spend more than you have
-  local ceiling = row.value * (c.buyMaxPct or 100) / 100
+  local ceiling = (c.buyMaxPct or 0) > 0 and row.value * c.buyMaxPct / 100 or math.huge   -- 0 = off
   local budget = c.budget
   row.budgetIsGold = false
   if c.capGold ~= false and GetMoney then
@@ -417,6 +417,11 @@ function Mats.Scan()
 end
 
 FF:On("FF_READY", function()
+  -- 0.25.3: the buy ceiling (% of value) and min gap blocked almost every flip (the realistic value is
+  -- often under what mats sell for); Min ROI, Min profit and Post's cost minimum already guard the profit
+  if not FF.db.mats.rulesV2 then
+    FF.db.mats.buyMaxPct, FF.db.mats.minGap, FF.db.mats.rulesV2 = 0, 0, true
+  end
   if not FF.db.mats.top100 then
     if FF.db.mats.topN == 40 then FF.db.mats.topN = 100 end
     FF.db.mats.top100 = true
@@ -692,8 +697,6 @@ FF.UI.RegisterPage("mats", function(parent)
     { "Budget (g)", "budget", 10000, "The most the plan spends on one material." },
     { "Max days", "maxDays", nil, "Buy at most this many days of region sales (TSM sold per day across all EU Forever auction houses), so it sells again. 0.25 = a quarter of a day." },
     -- second row: the safety rules
-    { "Buy ceiling %", "buyMaxPct", nil, "Never pay more than this % of the item's value for a unit. 90 = at most 90% of value." },
-    { "Min gap %", "minGap", nil, "The post price must be at least this % over the dearest unit you buy, so there's room if the shelf slips." },
     { "Min units", "minUnits", nil, "Fewer cheap units than this under the shelf are often bait: not called a flip." },
     { "Min sell chance %", "minChance", nil, "Skip items where fewer than this % of posted auctions sell (region, TSM). 0 = off." },
     { "Price tolerance %", "tolerance", nil, "Listings within this % of each other count as one price when finding the shelf." },
@@ -708,7 +711,7 @@ FF.UI.RegisterPage("mats", function(parent)
   end
   local capGold = K.checkbox(set, "Budget: not more than my gold", function() return cfg().capGold ~= false end,
     function(v) cfg().capGold = v end)
-  capGold:SetPoint("TOPLEFT", 14 + 5 * 106 + 6, -86)
+  capGold:SetPoint("TOPLEFT", 14 + 3 * 106 + 6, -86)
   K.explain(capGold, "Budget: not more than my gold", "When on, a plan never spends more than the gold this character has right now.")
 
   -- table

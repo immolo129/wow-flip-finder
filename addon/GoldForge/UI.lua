@@ -1345,6 +1345,7 @@ function UI.Header()
     local f, wait, info = FF.Fast, FF.Fast.Wait(), FF.Fast.Info()
     local label, style
     if f.state == "Asking" then label, style = "Fast scan…", "ghost"
+    elseif f.state == "Receiving" then label, style = string.format("Receiving %s", BreakUpLargeNumbers and BreakUpLargeNumbers(f.total or 0) or tostring(f.total or 0)), "ghost"
     elseif f.state == "Reading" then label, style = string.format("Reading %d%%", (f.total or 0) > 0 and f.done / f.total * 100 or 0), "ghost"
     elseif wait > 0 then label, style = string.format("Fast scan in %dm", math.ceil(wait / 60)), "ghost"
     else label, style = "Fast scan", (AuctionHouseFrame and AuctionHouseFrame:IsShown()) and "primary" or "ghost" end
