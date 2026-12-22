@@ -8,6 +8,7 @@ Scan.seen = {}
 
 local AH = C_AuctionHouse
 local queue, job = {}, nil
+local holdUntil = 0     -- searches wait until then while you buy a single auction (see Scan.Hold)
 local TIMEOUT = 8       -- seconds to wait for an answer before retrying
 local MAX_TRIES = 2     -- send a query at most twice before skipping it
 local STALL_LIMIT = 4   -- this many skipped queries in a row: the AH stopped answering, give up
@@ -60,6 +61,8 @@ function Scan.Next()
   if not isOpen() then queue = {}; return end
   -- while the Fast scan waits for its answer the AH is busy with it: other queries would get no answer
   if FF.Fast and FF.Fast.state == "Asking" then C_Timer.After(0.5, Scan.Next); return end
+  -- a single-auction buy is in progress: its search must stay the latest one
+  if GetTime() < holdUntil and not (queue[1] and queue[1].now) then C_Timer.After(0.3, Scan.Next); return end
   if not mayAsk() then
     C_Timer.After(0.2, Scan.Next)  -- also woken by AUCTION_HOUSE_THROTTLED_SYSTEM_READY
     return
@@ -115,6 +118,7 @@ end
 
 function Scan.Send(j)
   j.tries = (j.tries or 0) + 1
+  Scan.lastSent = GetTime()
   if j.kind == "browse" or j.kind == "owned" or j.tries > 1 then   -- not every price check: the log would fill up
     FF.Log(string.format("scan: ask %s%s%s", j.kind, j.itemID and (" " .. j.itemID) or "", j.tries > 1 and (" (try " .. j.tries .. ")") or ""))
   end
@@ -135,6 +139,14 @@ local function add(j)
   table.insert(queue, j)
   Scan.Next()
 end
+
+-- Buying a single auction only works from the last search the AH answered. While you buy, other
+-- searches wait: Hold(seconds) pauses the queue, Hold(0) lets it go again. (holdUntil is at the top.)
+function Scan.Hold(sec)
+  holdUntil = (sec and sec > 0) and GetTime() + sec or 0
+  if holdUntil == 0 then Scan.Next() end
+end
+Scan.lastSent = 0   -- when the last query went out (GetTime), so a buy can tell if its search is still the latest
 
 function Scan.Clear()
   queue = {}
@@ -169,7 +181,7 @@ end
 
 -- Same as Items, but ahead of everything else in the queue (used right before buying).
 function Scan.ItemsNow(itemKey, cb)
-  table.insert(queue, 1, { kind = "items", itemKey = itemKey, cb = cb })
+  table.insert(queue, 1, { kind = "items", itemKey = itemKey, cb = cb, now = true })
   Scan.Next()
 end
 

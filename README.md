@@ -203,6 +203,9 @@ sales data (keep TSM and its desktop app running), so it needs no other setup.
   everything.
 - **Buying is always your click:** commodities are *Buy* then *Confirm* (the game shows the real total first);
   single auctions are one click to refresh, then one click per auction. Bought items go to your mailbox.
+  A single auction only shows *Bought* (and goes into Earnings) once the game says "Bid accepted"; if the game
+  says no ("Item not found", not enough money, ...) or doesn't answer, the row says it wasn't bought. While you buy,
+  other scans wait up to 20 seconds, because the game only lets you buy from its latest search.
 - **Settings:** max % of value, daily sold / sell chance, max quantity, resell gap, price tolerance, min ROI,
   min quantity (bait filter), min quality, min profit, max spend, fast sellers first.
 - **Disenchant Sniper:** finds weapons and armour (green, blue, purple) listed under what they disenchant into. The

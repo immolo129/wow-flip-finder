@@ -312,34 +312,89 @@ end
 
 UI.BuyCommodity = buyCommodity   -- the Investments page buys through the same two-click flow
 
+-- Single auctions: the first click searches the item again (the AH only lets you buy from its latest
+-- search) and pauses scanning; each click after that buys one auction. An auction only counts as bought
+-- when the game says so ("Bid accepted"); an error or no answer leaves it unbought and says why.
+local HOLD = 20          -- seconds scanning waits for your next buy click
+local bidding = nil      -- { d = deal, a = auction, t = GetTime() } waiting for the game's answer
+local function bidDone(ok, msg)
+  local b = bidding
+  if not b then return end
+  bidding = nil
+  local d, a = b.d, b.a
+  if ok then
+    a.bought = true
+    FF.Log(string.format("bought %s auction %s for %d", d.name, tostring(a.auctionID), a.buyout))
+    local share = (a.qty or 1) / math.max(1, d.buy or 1)
+    FF.RecordPurchase({ itemID = d.itemID, name = d.name, buy = a.qty or 1, cost = a.buyout, profit = (d.profit or 0) * share })
+  else
+    FF.Log(string.format("not bought %s auction %s: %s", d.name, tostring(a.auctionID), msg or "no answer"))
+  end
+  local left, got = 0, 0
+  for _, x in ipairs(d.auctions) do
+    if x.bought then got = got + 1 elseif not x.gone then left = left + 1 end
+  end
+  if ok and left == 0 then
+    d.state = "bought"
+    status(string.format("Bought %s%s. It arrives in your mailbox.", d.name, #d.auctions > 1 and string.format(" (%d of %d)", got, #d.auctions) or ""))
+    FF.Scan.Hold(0)
+  elseif ok then
+    d.state = "ready"            -- the next click buys the next auction
+    FF.Scan.Hold(HOLD)
+  else
+    -- not bought: the next click searches again, which also drops auctions someone else bought
+    d.state = nil
+    status(string.format("%s: not bought (%s). Click Buy again to check it.", d.name, msg or "the auction house didn't answer; check your mailbox first"))
+    FF.Scan.Hold(0)
+  end
+  UI.Refresh()
+end
+local BID_FAIL = {}
+for _, key in ipairs({ "ERR_ITEM_NOT_FOUND", "ERR_AUCTION_DATABASE_ERROR", "ERR_AUCTION_HIGHER_BID", "ERR_AUCTION_BID_OWN",
+                       "ERR_NOT_ENOUGH_MONEY", "ERR_ITEM_MAX_COUNT" }) do
+  if _G[key] then BID_FAIL[_G[key]] = true end
+end
+FF:On("CHAT_MSG_SYSTEM", function(msg) if bidding and ERR_AUCTION_BID_PLACED and msg == ERR_AUCTION_BID_PLACED then bidDone(true) end end)
+FF:On("UI_ERROR_MESSAGE", function(_, msg) if bidding and msg and BID_FAIL[msg] then bidDone(false, msg) end end)
+FF:On("AUCTION_CANCELED", function(id) if bidding and id and id == bidding.a.auctionID then bidDone(true) end end)
+
 local function buyItems(d)
+  if bidding then return end   -- one buy at a time: wait for the game's answer
+  -- still the latest search? (no other query since, and not too old)
+  if d.state == "ready" and (FF.Scan.lastSent > (d.searchAt or 0) + 0.05 or GetTime() - (d.searchAt or 0) > HOLD) then d.state = nil end
   if d.state ~= "ready" then
     d.state = "refreshing"
     FF.Scan.ItemsNow(d.itemKey, function(ladder)
       local alive = {}
       for _, r in ipairs(ladder or {}) do alive[r.auctionID] = r.buyout end
-      local left = {}
+      local left = 0
       for _, a in ipairs(d.auctions) do
-        if alive[a.auctionID] and alive[a.auctionID] <= a.buyout then table.insert(left, a) end
+        a.gone = not a.bought and not (alive[a.auctionID] and alive[a.auctionID] <= a.buyout) or nil
+        if not a.bought and not a.gone then left = left + 1 end
       end
-      d.auctions = left
-      d.state = #left > 0 and "ready" or "failed"
-      if #left == 0 then status(d.name .. ": already sold.") end
+      d.searchAt = GetTime()
+      if left > 0 then
+        d.state = "ready"
+        FF.Scan.Hold(HOLD)
+      else
+        d.state = "failed"
+        status(d.name .. ": already sold.")
+      end
       UI.Refresh()
     end)
     return
   end
   for _, a in ipairs(d.auctions) do
-    if not a.bought then
+    if not a.bought and not a.gone then
+      bidding = { d = d, a = a, t = GetTime() }
+      d.state = "buying"
       AH.PlaceBid(a.auctionID, a.buyout)
-      a.bought = true
-      FF.Log(string.format("bought %s auction %s for %d", d.name, tostring(a.auctionID), a.buyout))
+      -- no answer at all: don't call it bought
+      local mine = bidding
+      C_Timer.After(10, function() if bidding == mine then bidDone(false, nil) end end)
       break
     end
   end
-  local all = true
-  for _, a in ipairs(d.auctions) do if not a.bought then all = false end end
-  if all then d.state = "bought"; FF.RecordPurchase(d); status("Bought " .. d.name .. ". It arrives in your mailbox.") end
 end
 
 local function buyLabel(d)
@@ -352,9 +407,13 @@ local function buyLabel(d)
     return "Buy " .. d.buy, "primary"
   end
   if d.state == "refreshing" then return "Wait…", "ghost" end
+  if d.state == "buying" then return "Buying…", "ghost" end
   if d.state == "ready" then
-    local n, done = #d.auctions, 0
-    for _, a in ipairs(d.auctions) do if a.bought then done = done + 1 end end
+    local n, done = 0, 0
+    for _, a in ipairs(d.auctions) do
+      if not a.gone then n = n + 1 end
+      if a.bought then done = done + 1 end
+    end
     return string.format("Buy %d/%d", done + 1, n), "primary"
   end
   return "Buy " .. d.buy, "primary"

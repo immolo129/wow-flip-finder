@@ -23,4 +23,18 @@ for p in sorted(glob.glob(base + "*.lua")):
                 bad += 1
                 print("USE-BEFORE-DECLARE", p.split("/")[-1], name, "line", j + 1, "declared", i + 1)
                 break
+    # the same for file-level variables: `local name = ...` at the start of a line, used on an earlier line
+    for i, line in enumerate(lines):
+        m = re.match(r"local ([\w, ]+?)\s*=", line)
+        if not m or line.startswith("local function"):
+            continue
+        for name in [n.strip() for n in m.group(1).split(",")]:
+            for j in range(i):
+                l = re.sub(r"--.*", "", lines[j])
+                l = re.sub(r'"[^"]*"', '""', l)
+                if re.search(r"(?<![\w.:])" + re.escape(name) + r"(?![\w])", l) and not re.match(r"\s*local\b", l) \
+                        and not re.search(r"local[^=]*\b" + re.escape(name) + r"\b", l):
+                    bad += 1
+                    print("VAR-BEFORE-DECLARE", p.split("/")[-1], name, "line", j + 1, "declared", i + 1)
+                    break
 print("problems:", bad)
