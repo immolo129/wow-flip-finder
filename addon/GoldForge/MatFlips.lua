@@ -687,32 +687,49 @@ FF.UI.RegisterPage("mats", function(parent)
 
   -- settings
   local set = box(page, COL.card, COL.line)
-  set:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -10); set:SetPoint("RIGHT", -20, 0); set:SetHeight(120)
+  set:SetPoint("TOPLEFT", banner, "BOTTOMLEFT", 0, -10); set:SetPoint("RIGHT", -20, 0); set:SetHeight(66)
+  -- the basic settings first; the rest only with "Show all settings"
   local FIELDS = {
+    { "Min profit (g)", "minProfit", 10000, "Only call it a flip when the plan makes at least this much, after the AH cut and the deposit.", basic = true },
+    { "Min ROI %", "minRoi", nil, "Profit as a % of what you spend. Higher = safer if the shelf drops a little before you sell.", basic = true },
+    { "Budget (g)", "budget", 10000, "The most the plan spends on one material.", basic = true },
+    { "Max days", "maxDays", nil, "Buy at most this many days of region sales (TSM sold per day across all EU Forever auction houses), so it sells again. 0.25 = a quarter of a day.", basic = true },
     { "Top materials", "topN", nil, "How many materials to check: the ones with the most gold traded per day in the region (TSM). Not used when you scan a list." },
     { "Shelf % of AH", "shelfPct", nil, "The shelf is the first price holding at least this % of all units listed for the item." },
     { "Shelf min units", "shelfMin", nil, "...and at least this many units, so a few stacks aren't called a shelf." },
-    { "Min profit (g)", "minProfit", 10000, "Only call it a flip when the plan makes at least this much, after the AH cut and the deposit." },
-    { "Min ROI %", "minRoi", nil, "Profit as a % of what you spend. Higher = safer if the shelf drops a little before you sell." },
-    { "Budget (g)", "budget", 10000, "The most the plan spends on one material." },
-    { "Max days", "maxDays", nil, "Buy at most this many days of region sales (TSM sold per day across all EU Forever auction houses), so it sells again. 0.25 = a quarter of a day." },
-    -- second row: the safety rules
     { "Min units", "minUnits", nil, "Fewer cheap units than this under the shelf are often bait: not called a flip." },
     { "Min sell chance %", "minChance", nil, "Skip items where fewer than this % of posted auctions sell (region, TSM). 0 = off." },
     { "Price tolerance %", "tolerance", nil, "Listings within this % of each other count as one price when finding the shelf." },
   }
-  local fields = {}
+  local fields, basicOf = {}, {}
   for i, f in ipairs(FIELDS) do
     local nf = K.numberField(set, f[1], cfg, f[2], f[3], f[4])
     nf:SetWidth(100); nf.eb:SetWidth(90)
-    local col, rowY = i <= 7 and i - 1 or i - 8, i <= 7 and -8 or -62
-    nf:SetPoint("TOPLEFT", 14 + col * 106, rowY)
+    basicOf[nf] = f.basic
     fields[i] = nf
   end
   local capGold = K.checkbox(set, "Budget: not more than my gold", function() return cfg().capGold ~= false end,
     function(v) cfg().capGold = v end)
-  capGold:SetPoint("TOPLEFT", 14 + 3 * 106 + 6, -86)
   K.explain(capGold, "Budget: not more than my gold", "When on, a plan never spends more than the gold this character has right now.")
+  local all = K.showAllBox(set)
+  all:SetPoint("TOPRIGHT", -150, -30)
+  -- place the shown fields 6 to a row; the card grows to fit
+  function page:Relayout()
+    local n, everything = 0, K.showAll()
+    for _, nf in ipairs(fields) do
+      local show = everything or basicOf[nf]
+      nf:SetShown(show)
+      if show then
+        nf:ClearAllPoints(); nf:SetPoint("TOPLEFT", 14 + (n % 6) * 106, -8 - math.floor(n / 6) * 54)
+        n = n + 1
+      end
+    end
+    capGold:SetShown(everything)
+    capGold:ClearAllPoints(); capGold:SetPoint("TOPLEFT", 14 + (n % 6) * 106 + 6, -32 - math.floor(n / 6) * 54)
+    local rows = math.ceil((n + (everything and 2 or 0)) / 6)
+    set:SetHeight(12 + rows * 54)
+  end
+  page:Relayout()
 
   -- table
   local list = box(page, COL.card, COL.line)
@@ -851,6 +868,7 @@ FF.UI.RegisterPage("mats", function(parent)
     if page:GetWidth() < 10 then return end
     scope:Refresh(); only:Refresh(); capGold:Refresh()
     for _, f in ipairs(fields) do f.Refresh() end
+    all:Refresh()
     go:SetLabel(busy() and "Stop" or "Scan")
     local nHidden = Mats.HiddenCount()
     unhide:SetLabel("Unhide (" .. nHidden .. ")")

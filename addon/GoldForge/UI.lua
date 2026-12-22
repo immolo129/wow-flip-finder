@@ -1022,6 +1022,22 @@ local function buildSniperPage(parent, mode)
 end
 
 -- ---------- rules page ----------
+-- "Show all settings": pages show their few basic settings unless this is ticked (one choice for every page)
+local showAllBoxes = {}
+local function showAll() return FF.db.showAll == true end
+local function showAllBox(parent, onChange)
+  local b
+  b = checkbox(parent, "Show all settings", showAll, function(v)
+    FF.db.showAll = v
+    for _, other in ipairs(showAllBoxes) do other:Refresh() end
+    for _, p in pairs(pages) do if p.Relayout then p:Relayout() end end
+    if onChange then onChange(v) end
+  end)
+  explain(b, "Show all settings", "Off: each page shows only the settings you change most. On: every setting. Hidden settings keep their values.")
+  table.insert(showAllBoxes, b)
+  return b
+end
+
 local function buildRulesPage(parent)
   local page = CreateFrame("Frame", nil, parent)
   page:SetAllPoints()
@@ -1039,18 +1055,25 @@ local function buildRulesPage(parent)
     local max = math.max(0, inner:GetHeight() - s:GetHeight())
     s:SetVerticalScroll(math.min(max, math.max(0, s:GetVerticalScroll() - delta * 60)))
   end)
+  -- one card per sniper. Fields marked basic always show; the rest (and the dropdowns under them) only
+  -- with "Show all settings". Relayout places them 4 to a row and stacks the cards.
+  local sections = {}
   local function section(y, name, cfgFn, defs, extra)
     local c = box(inner, COL.card, COL.line)
-    c:SetPoint("TOPLEFT", 20, y); c:SetPoint("RIGHT", -20, 0)
-    local rowsN = math.ceil(#defs / 4) + (extra and 1 or 0)
-    c:SetHeight(44 + rowsN * 54)
+    c:SetHeight(98)
     local t = text(c, 13, COL.text); t:SetPoint("TOPLEFT", 14, -12); t:SetText(name)
-    for i, d in ipairs(defs) do
+    local sec = { frame = c, fields = {} }
+    for _, d in ipairs(defs) do
       local f = numberField(c, d[1], cfgFn, d[2], d[3], d[4])
-      f:SetPoint("TOPLEFT", 14 + ((i - 1) % 4) * 186, -40 - math.floor((i - 1) / 4) * 54)
       table.insert(fields, f)
+      table.insert(sec.fields, { f = f, basic = d.basic })
     end
-    if extra then extra(c, -40 - math.ceil(#defs / 4) * 54) end
+    if extra then
+      sec.extra = CreateFrame("Frame", nil, c)
+      sec.extra:SetSize(10, 54)
+      extra(sec.extra, 0)
+    end
+    table.insert(sections, sec)
     return c
   end
   local sniper, items = function() return FF.db.sniper end, function() return FF.db.items end
@@ -1101,45 +1124,73 @@ local function buildRulesPage(parent)
   table.insert(toggles, src)
 
   local first = section(-6, "Commodity Sniper", sniper, {
-    { "Max % of value", "maxPct", nil, "Only listings below this % of the value." },
-    { "Resell gap %", "gapPct", nil, "The price must jump at least this much after the cheap listings, so there's room to resell." },
+    { "Max % of value", "maxPct", nil, "Only listings below this % of the value.", basic = true },
+    { "Resell gap %", "gapPct", nil, "The price must jump at least this much after the cheap listings, so there's room to resell.", basic = true },
     { "Price tolerance %", "tolerance", nil, "Listings within this % of the cheapest count as one cheap group." },
     { "Max quantity", "maxQty", nil, "Most units to buy of one item. With daily sold, this caps how long reselling takes." },
     { "Min daily sold", "minSold", nil, "Used with the Daily sold filter." },
     { "Min sell chance %", "minChance", nil, "Used with the Sell chance filter." },
-    { "Min ROI %", "minRoi" },
+    { "Min ROI %", "minRoi", basic = true },
     { "Min quantity", "minQty", nil, "Set 2 or more to skip single bait listings." },
-    { "Min profit (gold)", "minProfit", 10000 },
-    { "Max spend per deal (gold)", "maxSpend", 10000 },
+    { "Min profit (gold)", "minProfit", 10000, basic = true },
+    { "Max spend per deal (gold)", "maxSpend", 10000, basic = true },
     { "Max days to sell", "maxDays", nil, "Skip deals that take longer than this to resell at the region's daily sales. 0 = off." },
   }, salesAndQuality(sniper, true))
   local second = section(-6 - first:GetHeight() - 12, "Item Sniper", items, {
-    { "Max % of value", "maxPct", nil, "Only auctions below this % of the value." },
+    { "Max % of value", "maxPct", nil, "Only auctions below this % of the value.", basic = true },
     { "Max quantity", "maxQty", nil, "Recipes and gear: buy one or a few." },
-    { "Min ROI %", "minRoi" },
-    { "Min profit (gold)", "minProfit", 10000 },
+    { "Min ROI %", "minRoi", basic = true },
+    { "Min profit (gold)", "minProfit", 10000, basic = true },
     { "Min daily sold", "minSold" },
     { "Min sell chance %", "minChance" },
-    { "Max spend per deal (gold)", "maxSpend", 10000 },
+    { "Max spend per deal (gold)", "maxSpend", 10000, basic = true },
     { "Max days to sell", "maxDays", nil, "Skip deals that take longer than this to resell at the region's daily sales. 0 = off." },
   }, salesAndQuality(items))
   local vendorTop = -6 - first:GetHeight() - 12 - second:GetHeight() - 12
   local third = section(vendorTop, "Vendor Sniper", function() return FF.db.vendor end, {
-    { "Min margin %", "marginPct", nil, "Only listings at least this % below what a vendor pays." },
-    { "Min profit (gold)", "minProfit", 10000 },
-    { "Max spend per deal (gold)", "maxSpend", 10000 },
+    { "Min margin %", "marginPct", nil, "Only listings at least this % below what a vendor pays.", basic = true },
+    { "Min profit (gold)", "minProfit", 10000, basic = true },
+    { "Max spend per deal (gold)", "maxSpend", 10000, basic = true },
   })
   local deTop = vendorTop - third:GetHeight() - 12
   local fourth = section(deTop, "Disenchant Sniper", function() return FF.db.disenchant end, {
-    { "Min margin %", "marginPct", nil, "Only listings at least this % below the disenchant value (the materials after the 5% AH cut)." },
-    { "Min profit (gold)", "minProfit", 10000 },
-    { "Max spend per deal (gold)", "maxSpend", 10000 },
+    { "Min margin %", "marginPct", nil, "Only listings at least this % below the disenchant value (the materials after the 5% AH cut).", basic = true },
+    { "Min profit (gold)", "minProfit", 10000, basic = true },
+    { "Max spend per deal (gold)", "maxSpend", 10000, basic = true },
   })
-  inner:SetHeight(-deTop + fourth:GetHeight() + 20)
   local hint = text(page, 10, COL.dim); hint:SetPoint("BOTTOMLEFT", 20, 12); hint:SetText("Scroll for more rules.")
+  local all = showAllBox(page)
+  all:SetPoint("BOTTOMRIGHT", -150, 10)
+  function page:Relayout()
+    local everything, y = showAll(), -6
+    for _, sec in ipairs(sections) do
+      local c, n = sec.frame, 0
+      for _, e in ipairs(sec.fields) do
+        local f, show = e.f, everything or e.basic
+        f:SetShown(show)
+        if show then
+          f:ClearAllPoints(); f:SetPoint("TOPLEFT", 14 + (n % 4) * 186, -40 - math.floor(n / 4) * 54)
+          n = n + 1
+        end
+      end
+      local rows = math.ceil(n / 4)
+      if sec.extra then
+        sec.extra:SetShown(everything)
+        sec.extra:ClearAllPoints(); sec.extra:SetPoint("TOPLEFT", 0, -40 - rows * 54); sec.extra:SetPoint("RIGHT", 0, 0)
+        if everything then rows = rows + 1 end
+      end
+      c:ClearAllPoints(); c:SetPoint("TOPLEFT", 20, y); c:SetPoint("RIGHT", -20, 0)
+      c:SetHeight(44 + rows * 54)
+      y = y - (44 + rows * 54) - 12
+    end
+    inner:SetHeight(-y + 8)
+    hint:SetShown(everything)
+  end
+  page:Relayout()
   function page:Refresh()
     for _, f in ipairs(fields) do f.Refresh() end
     for _, t in ipairs(toggles) do t:Refresh() end
+    all:Refresh()
   end
   return page
 end
@@ -1317,6 +1368,7 @@ end
 
 -- building blocks for pages in other files
 FF.Kit = {
+  showAll = showAll, showAllBox = showAllBox,
   COL = COL, box = box, text = text, setFont = setFont, flatButton = flatButton, pill = pill, checkbox = checkbox,
   dropdown = dropdown, numberField = numberField, input = input, scrollbar = scrollbar, explain = explain, W = W, SIDE = SIDE, ROW_H = ROW_H,
   status = function(msg) status(msg) end,

@@ -386,15 +386,15 @@ FF.UI.RegisterPage("post", function(parent)
   -- settings
   local set = box(page, COL.card, COL.line)
   set:SetPoint("TOPLEFT", 20, -62); set:SetPoint("RIGHT", -20, 0); set:SetHeight(178)
-  -- rules per kind of item: the fields below show and change the profile picked here
+  -- rules per kind of item: the fields below show and change the profile picked here.
+  -- Basic: kind, min % of value, min % of cost, undercut, duration, below-min. The rest with "Show all settings".
   local edit = "commodity"
   local prof = function() return Post.Profile(edit) end
-  local profCap = text(set, 11, COL.muted); profCap:SetPoint("TOPLEFT", 14, -12); profCap:SetText("Settings for")
+  local profCap = text(set, 11, COL.muted); profCap:SetText("Settings for")
   local fields = {}
-  local function field(caption, getCfg, key, scale, tip, x, y, w)
+  local function field(caption, getCfg, key, scale, tip, w)
     local f = K.numberField(set, caption, getCfg, key, scale, tip)
     f:SetWidth(w or 132); f.eb:SetWidth((w or 132) - 12)
-    f:SetPoint("TOPLEFT", x, y)
     table.insert(fields, f)
     return f
   end
@@ -402,48 +402,66 @@ FF.UI.RegisterPage("post", function(parent)
   for _, p in ipairs(Post.PROFILES) do table.insert(profiles, { text = p.name, value = p.key }) end
   local pick = K.dropdown(set, 180, function() return profiles end, function() return Post.ProfileName(edit) end, nil,
     function(v) edit = v; page:Refresh() end)
-  pick:SetPoint("TOPLEFT", 14, -29)
-  field("Min % of value", prof, "floorPct", nil, "Never post below this % of the item's value.", 210, -12)
-  field("Min % of your cost", prof, "costPct", nil,
-    "Never post below this % of what you paid (your average cost on the Earnings page, from purchases made with Gold Forge). 115 = at least 15% over cost. 0 = off.", 350, -12)
-  field("Normal % of value", prof, "normalPct", nil, "Price when nobody else is selling it.", 490, -12)
-  field("Max % of value", prof, "maxPct", nil, "Never post above this.", 630, -12)
-  field("Undercut (copper)", prof, "undercut", nil,
-    "How far below the cheapest other listing to post. 0 = the same price as the cheapest (common for commodities: it avoids 1-copper undercut wars).", 14, -66, 110)
-  field("Bait: max units", prof, "baitQty", nil,
-    "A listing of this many units or fewer, far below the value, is treated as bait and ignored when pricing (up to 3 prices). 0 = off.", 130, -66, 110)
-  field("Bait: under % of value", prof, "baitPct", nil, "How cheap a small listing must be to count as bait.", 246, -66, 140)
-  local durCap = text(set, 11, COL.muted); durCap:SetPoint("TOPLEFT", 392, -66); durCap:SetText("Duration")
+  local fFloor = field("Min % of value", prof, "floorPct", nil, "Never post below this % of the item's value.")
+  local fCost = field("Min % of your cost", prof, "costPct", nil,
+    "Never post below this % of what you paid (your average cost on the Earnings page, from purchases made with Gold Forge). 115 = at least 15% over cost. 0 = off.")
+  local fUnder = field("Undercut (copper)", prof, "undercut", nil,
+    "How far below the cheapest other listing to post. 0 = the same price as the cheapest (common for commodities: it avoids 1-copper undercut wars).", 110)
+  local fNormal = field("Normal % of value", prof, "normalPct", nil, "Price when nobody else is selling it.", 110)
+  local fMax = field("Max % of value", prof, "maxPct", nil, "Never post above this.", 110)
+  local fBaitQ = field("Bait: max units", prof, "baitQty", nil,
+    "A listing of this many units or fewer, far below the value, is treated as bait and ignored when pricing (up to 3 prices). 0 = off.", 110)
+  local fBaitP = field("Bait: under % of value", prof, "baitPct", nil, "How cheap a small listing must be to count as bait.", 140)
+  local durCap = text(set, 11, COL.muted); durCap:SetText("Duration")
   local dur = K.dropdown(set, 150, function() return DURATIONS end,
     function() return DURATIONS[prof().duration] and DURATIONS[prof().duration].text or "Duration" end, nil,
     function(v) prof().duration = v; page:Refresh() end)
-  dur:SetPoint("TOPLEFT", 392, -83)
-  local belowCap = text(set, 11, COL.muted); belowCap:SetPoint("TOPLEFT", 552, -66); belowCap:SetText("When the cheapest is under your min")
+  local belowCap = text(set, 11, COL.muted); belowCap:SetText("When the cheapest is under your min")
   local below = K.dropdown(set, 220, function() return Post.BELOW end,
     function() for _, b in ipairs(Post.BELOW) do if b.value == prof().below then return b.text end end; return Post.BELOW[1].text end, nil,
     function(v) prof().below = v; page:Refresh() end)
-  below:SetPoint("TOPLEFT", 552, -83)
+  local all = K.showAllBox(set)
   -- for every item
   local line = set:CreateTexture(nil, "ARTWORK"); line:SetColorTexture(unpack(COL.line)); line:SetHeight(1)
-  line:SetPoint("TOPLEFT", 14, -120); line:SetPoint("RIGHT", -14, 0)
-  field("Min stack value (gold)", cfg, "minValue", 10000, "Skip items whose whole stack in your bags is worth less than this. (All items.)", 14, -126, 150)
-  field("Moved: min % of cost", cfg, "movedPct", nil,
-    "Items you moved through the neutral AH with Transfer mode: never post them under this % of what you paid. The neutral AH kept 15%, so 125 still leaves about 5% profit after the 5% cut. (All items.)", 296, -126, 140)
+  local fMinV = field("Min stack value (gold)", cfg, "minValue", 10000, "Skip items whose whole stack in your bags is worth less than this. (All items.)", 150)
+  local fDays = field("Cost: last days", cfg, "costDays", nil,
+    "Your average cost uses purchases from this many days back. Older ones are forgotten. (All items.)", 120)
+  local fMoved = field("Moved: min % of cost", cfg, "movedPct", nil,
+    "Items you moved through the neutral AH with Transfer mode: never post them under this % of what you paid. The neutral AH kept 15%, so 125 still leaves about 5% profit after the 5% cut. (All items.)", 140)
   local transfer = K.checkbox(set, "Transfer mode (neutral AH)", function() return cfg().transferMode end,
     function(v) cfg().transferMode = v; page:Refresh() end)
-  transfer:SetPoint("TOPLEFT", 450, -128)
   K.explain(transfer, "Transfer mode", "At the neutral auction house (Booty Bay, Gadgetzan, Everlook) only: lists items at what you paid, "
     .. "so your character of the other faction can buy them back there. Use it to move cheap items to the faction where they sell for more "
     .. "(see Cross-faction). Turn it off when you're done: anyone can buy what you list.")
-  field("Cost: last days", cfg, "costDays", nil,
-    "Your average cost uses purchases from this many days back. Older ones are forgotten. (All items.)", 170, -126, 120)
   local only = K.checkbox(set, "Only items I flipped", function() return cfg().onlyFlipped end, function(v) cfg().onlyFlipped = v end)
-  only:SetPoint("TOPLEFT", 450, -152)
-  K.explain(profCap, "Settings for", "The top two rows are the rules for one kind of item: pick it here. The bottom row is for all items.")
+  K.explain(profCap, "Settings for", "These are the rules for one kind of item: pick it here. With Show all settings, the bottom row is for all items.")
+
+  local function at(f, x, y) f:ClearAllPoints(); f:SetPoint("TOPLEFT", x, y); f:Show() end
+  function page:Relayout()
+    local everything = K.showAll()
+    at(profCap, 14, -12); at(pick, 14, -29)
+    at(fFloor, 210, -12); at(fCost, 350, -12); at(fUnder, 490, -12)
+    for _, f in ipairs({ fNormal, fMax, fBaitQ, fBaitP, line, fMinV, fDays, fMoved, transfer, only }) do f:SetShown(everything) end
+    at(durCap, 14, -66); at(dur, 14, -83)
+    at(belowCap, 174, -66); at(below, 174, -83)
+    if everything then
+      at(fNormal, 610, -12); at(fMax, 726, -12)
+      at(fBaitQ, 404, -66); at(fBaitP, 520, -66)
+      at(all, 670, -88)
+      line:ClearAllPoints(); line:SetPoint("TOPLEFT", 14, -120); line:SetPoint("RIGHT", -14, 0)
+      at(fMinV, 14, -126); at(fDays, 170, -126); at(fMoved, 296, -126)
+      at(transfer, 450, -128); at(only, 450, -152)
+      set:SetHeight(178)
+    else
+      at(all, 410, -88)
+      set:SetHeight(122)
+    end
+  end
+  page:Relayout()
 
   -- actions
   local scan = button(page, "Scan bags", 110, 28, "ghost", function() Post.Scan() end)
-  scan:SetPoint("TOPLEFT", 20, -252)
+  scan:SetPoint("TOPLEFT", set, "BOTTOMLEFT", 0, -12)
   local nextBtn = button(page, "Post next", 160, 28, "primary", function()
     local r = Post.NextRow()
     if r then Post.Do(r) end
@@ -454,7 +472,7 @@ FF.UI.RegisterPage("post", function(parent)
 
   -- list
   local list = box(page, COL.card, COL.line)
-  list:SetPoint("TOPLEFT", 20, -290); list:SetPoint("BOTTOMRIGHT", -20, 34)
+  list:SetPoint("TOPLEFT", scan, "BOTTOMLEFT", 0, -10); list:SetPoint("BOTTOMRIGHT", -20, 34)
   -- two-line rows: the item and which settings it uses; a status tag and why
   local PRH = 40
   local COLS = { { "Item", 230, "LEFT" }, { "Status", 220, "LEFT" }, { "Qty", 40 }, { "Cheapest", 86 }, { "Post at", 92 }, { "Deposit", 70 } }
@@ -539,7 +557,7 @@ FF.UI.RegisterPage("post", function(parent)
                   posted = { "Posted", "done" }, skip = { "Kept", "bad" }, warn = { "Confirm", "primary" } }
   function page:Refresh()
     for _, f in ipairs(fields) do f.Refresh() end
-    pick:Refresh(); dur:Refresh(); below:Refresh(); only:Refresh()
+    pick:Refresh(); dur:Refresh(); below:Refresh(); only:Refresh(); all:Refresh()
     transfer:Refresh()
     transferNote:SetText(not cfg().transferMode and ""
       or (Post.TransferOn() and "|cffe8b13aTransfer mode: items are listed at what you paid.|r"

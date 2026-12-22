@@ -168,6 +168,11 @@ A private flipping addon for WoW: Forever, in `addon/GoldForge`. It uses **Trade
 sales data (keep TSM and its desktop app running), so it needs no other setup.
 
 - **Install / update:** double-click `install-addon.bat`, then `/reload` in game.
+- **Settings: basic or all.** The Rules, Post and Simple mat flips pages show only the settings you change most
+  (for example min profit, min ROI %, budget and max days on Simple mat flips; min % of value, min % of your cost,
+  undercut, duration and "when the cheapest is under your min" on Post; max % of value, min ROI, min profit and max
+  spend per sniper on Rules). Tick **Show all settings** on any of them to see every setting; the tick counts for all
+  pages. Hidden settings keep their values.
 - **Dashboard** (top of the menu): the gold of all your characters together (each counts once you've logged
   in on it), how much it changed this week, a 30-day gold chart, what the sellable items in your bags and bank
   are worth at TSM prices (the bank is counted when you open it), last week's auction sales, and shortcuts to

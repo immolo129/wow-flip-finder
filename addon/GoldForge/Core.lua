@@ -1,12 +1,13 @@
 -- Gold Forge: core. Settings, events, money formatting, logging and slash commands.
 local ADDON, FF = ...
 _G.GoldForge = FF
-FF.version = "0.25.3"
+FF.version = "0.26.0"
 
 -- Settings. Money is in copper (1g = 10000), percentages are whole numbers.
 local DEFAULTS = {
   tooltip = true,
   mailFilter = "all",
+  showAll = false,          -- settings: only the basic ones (false) or every setting (true)
   theme = "glass",          -- window look: "glass" (see-through black, the player's choice) or "solid" (dark charcoal); /gf style       -- the mailbox helper collects: all / sale / bought / cancelled / expired
   showOnAH = true,
   replaceAH = true,
