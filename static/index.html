@@ -68,6 +68,7 @@
   .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; padding: 9px 0; }
   .topinfo { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; white-space: nowrap; }
   .topinfo .sync b { color: var(--blue); font-weight: 600; }
+  #groupsel { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; font: inherit; font-size: 13px; max-width: 260px; }
   .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 3px; gap: 2px; }
   .seg button { background: none; border: 0; border-radius: 6px; padding: 4px 11px; color: var(--muted); font-weight: 500; font-size: 13px; }
   .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
@@ -374,6 +375,7 @@
         <div class="suggest" id="suggest" hidden></div></div>
       <div class="topinfo">
         <span class="sync" id="sync"></span>
+        <select id="groupsel" title="Your server group: the region has several, each with its own Alliance, Horde and Blackwater auction house. Only your group's houses are used."></select>
         <div class="seg" id="factionseg" title="Which auction houses to include"></div>
       </div>
     </div>
@@ -684,17 +686,19 @@ async function loadData() {
     return;
   }
   try {
-    D = prepare(await unlock(raw));
+    DALL = prepare(await unlock(raw));
+    DALL.encrypted = !!raw.enc;
+    applyGroup();
   } catch (e) {
     if (e === LOCKED || e === WRONG) return showLock(raw, e === WRONG ? "Wrong password, try again." : "");
     $("sync").innerHTML = `<span class="pill err">Couldn't read data: ${esc(e.message)}</span>`;
     return;
   }
-  D.encrypted = !!raw.enc;
   document.body.classList.remove("locked");
   $("lockerr").textContent = "";
   shardCache.clear();
   refresh();
+  if (AD === null) loadMyGold(true);   // your Gold Forge scans tell which server group is yours
 }
 
 // everything that depends on the data or the faction switch
@@ -725,6 +729,11 @@ function refresh() {
 // ---------- chrome: top bar, sidebar footer ----------
 function renderChrome() {
   const s = D.status;
+  const gs = groupsOf(DALL), g = D.group;
+  $("groupsel").title = `Your server group: the region has ${gs.length}, each with its own Alliance, Horde and Blackwater auction house. ` +
+    `Only your group's houses are used. Auto picks ${g.how === "from your Gold Forge scans" ? "the one your Gold Forge scans match (sync-addon.bat)" : "the busiest one; run sync-addon.bat and it picks the one your Gold Forge scans match"}.`;
+  $("groupsel").innerHTML = `<option value="0"${prefs().group ? "" : " selected"}>Server group ${g.n} (auto)</option>` +
+    gs.map((x) => `<option value="${x.n}"${prefs().group === x.n ? " selected" : ""}>Server group ${x.n} · ${x.items.toLocaleString("en")} items${x.items ? "" : " (empty)"}</option>`).join("");
   const seg = $("factionseg");
   seg.innerHTML = `<button data-h="mine" class="${showAll() ? "" : "on"}">${esc(cap(s.faction))}</button><button data-h="all" class="${showAll() ? "on" : ""}">All houses</button>`;
   const parts = [];
@@ -1208,6 +1217,71 @@ $("suggest").addEventListener("mousedown", (e) => {
 });
 document.addEventListener("click", (e) => { if (!e.target.closest(".searchwrap")) $("suggest").hidden = true; });
 
+// ---------- server groups ----------
+// A region's ruleset holds several server groups (EU PvP: 5), each with its own Alliance, Horde and
+// Blackwater house, and a character only uses its own group's houses. Blizzard's list doesn't say which
+// go together: they pair up by id order (the k-th Alliance, Horde and Blackwater house), which the prices
+// confirm (a group's Alliance and Horde prices are far closer to each other than to other groups').
+let DALL = null;
+function groupsOf(A) {
+  const kinds = { a: [], h: [], b: [] };
+  for (const h of [...A.houses.values()].sort((x, y) => x.id - y.id))
+    kinds[h.neutral ? "b" : /horde/i.test(h.name) ? "h" : /alliance/i.test(h.name) ? "a" : "b"].push(h.id);
+  const count = new Map();
+  for (const [hid] of A.list) count.set(hid, (count.get(hid) || 0) + 1);
+  const out = [];
+  for (let k = 0; k < Math.max(kinds.a.length, kinds.h.length, kinds.b.length); k++) {
+    const g = { n: k + 1, a: kinds.a[k], h: kinds.h[k], b: kinds.b[k] };
+    g.ids = [g.a, g.h, g.b].filter((x) => x != null);
+    g.items = g.ids.reduce((sum, id) => sum + (count.get(id) || 0), 0);
+    out.push(g);
+  }
+  return out;
+}
+// Your group from your own Gold Forge scans (My gold data): the group whose house of your faction has
+// lowest prices closest to what your scans saw. -> group or null
+function groupFromScans(A, groups) {
+  const fac = cap(A.status.faction || "");
+  const seen = AD && AD.house_prices && AD.house_prices[fac];
+  if (!seen || seen.length < 50) return null;
+  let best = null;
+  for (const g of groups) {
+    const hid = fac === "Horde" ? g.h : fac === "Alliance" ? g.a : null;
+    if (hid == null) continue;
+    const diffs = [];
+    for (const [iid, price] of seen) {
+      const lad = A.ladders.get(hid + ":" + iid);
+      if (lad && lad.length && price > 0) diffs.push(Math.abs(lad[0][0] - price) / price);
+    }
+    if (diffs.length < 50) continue;
+    diffs.sort((x, y) => x - y);
+    const med = diffs[diffs.length >> 1];
+    if (!best || med < best.med) best = { g, med };
+  }
+  return best && best.g;
+}
+function chosenGroup(A) {
+  const groups = groupsOf(A);
+  const want = groups.find((g) => g.n === prefs().group);
+  if (want) return { ...want, how: "" };
+  const mine = groupFromScans(A, groups);
+  if (mine) return { ...mine, how: "from your Gold Forge scans" };
+  const busiest = groups.slice().sort((x, y) => y.items - x.items)[0];
+  return { ...busiest, how: "the busiest" };
+}
+// D = the data of your server group only (DALL keeps everything)
+function applyGroup() {
+  if (!DALL) return;
+  const g = chosenGroup(DALL), ids = new Set(g.ids);
+  const R = { ...DALL, houses: new Map(), ladders: new Map(), markets: new Map(), list: [] };
+  for (const [id, h] of DALL.houses) if (ids.has(id)) R.houses.set(id, h);
+  for (const [k, v] of DALL.ladders) if (ids.has(+k.split(":")[0])) R.ladders.set(k, v);
+  for (const [k, v] of DALL.markets) if (ids.has(+k.split(":")[0])) R.markets.set(k, v);
+  for (const row of DALL.list) if (ids.has(row[0])) R.list.push(row);
+  R.group = g;
+  D = R;
+}
+
 // ---------- my gold: Gold Forge's data ----------
 // data/addon.json: uploaded by sync-addon.bat (encrypted like everything else), or read live by the local app.
 let AD = null, adAt = 0;   // null = not loaded yet, false = no data
@@ -1232,6 +1306,11 @@ async function loadMyGold(force) {
     AD = false;
   }
   adAt = Date.now();
+  if (!prefs().group && DALL && AD && AD.house_prices) {
+    const before = D && D.group && D.group.n;
+    applyGroup();
+    if (D.group.n !== before || !before) refresh();
+  }
   if (page === "mygold") renderMyGold();
 }
 const mgMoney = (c) => (c < 0 ? `<span class="neg">−${money(-c)}</span>` : c > 0 ? `<span class="pos">+${money(c)}</span>` : money(0));
@@ -1378,6 +1457,11 @@ document.querySelectorAll("#nav .group").forEach((g) => {
 });
 document.addEventListener("click", (e) => {
   if (document.body.classList.contains("menu") && !e.target.closest("aside") && !e.target.closest("#menubtn")) document.body.classList.remove("menu");
+});
+$("groupsel").addEventListener("change", (e) => {
+  setPref("group", +e.target.value || 0);
+  applyGroup();
+  refresh();
 });
 $("factionseg").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-h]"); if (!b) return;

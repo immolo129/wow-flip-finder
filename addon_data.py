@@ -247,8 +247,19 @@ def summary(db, now=None):
                         top[iid] = top.get(iid, 0) + int(v or 0)
     top = sorted(top.items(), key=lambda kv: -kv[1])[:15]
 
+    # a sample of the prices your scans saw on each auction house (Gold Forge's Cross-faction data), so the
+    # website can tell which of the region's server groups is yours
+    seen = {}
+    for fac, prices in (db.get("houses") or {}).items():
+        if isinstance(prices, dict):
+            rows = [[iid, int(e[1]), int(e[0])] for iid, e in prices.items()
+                    if isinstance(iid, int) and isinstance(e, list) and len(e) >= 2 and e[1]]
+            rows.sort(key=lambda r: -r[2])
+            seen[fac] = rows[:3000]
+
     return {
         "generated": now, "version": 1,
+        "house_prices": seen,
         "characters": chars,
         "gold": sum(c["gold"] for c in chars),
         "week_change": week,

@@ -82,6 +82,12 @@ For real data:
 | Below vendor price | Listings cheaper than what a vendor pays | None, if it's still there |
 | Crafting profits | Recipes whose result sells for more than its reagents cost | You need the profession and the recipe; prices can move while you craft |
 
+**Server group** (top bar): EU PvP has 5 server groups, each with its own Alliance, Horde and Blackwater
+auction house, and a character can only use its own group's houses. The site only uses your group's three
+houses. *Auto* picks it from the prices your Gold Forge scans saw (after a `sync-addon.bat`), or the busiest
+group until then; you can also pick one. (Before, all 15 houses were mixed, so most "between houses" flips
+were routes between groups that you can't make.)
+
 **My gold** shows your own data from the Gold Forge addon: the gold of all your characters over the last 90
 days, profit for the last 7 and 30 days, earned and spent per day, profit per item you bought with Gold
 Forge, recent purchases and sales, your characters and the most valuable things in your bags and bank.
