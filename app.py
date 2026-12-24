@@ -71,6 +71,20 @@ def items():
     return jsonify(export.item_index(db))
 
 
+@app.route("/data/addon.json")
+def addon():
+    """Gold Forge's data for the My gold page, read live from the game's saved file (this PC only)."""
+    import addon_data
+    try:
+        data = addon_data.build()
+    except Exception as e:   # a half-written file while the game saves: try again on the next load
+        logging.warning("couldn't read Gold Forge's data: %s", e)
+        data = None
+    if not data:
+        abort(404)
+    return jsonify(data)
+
+
 @app.route("/data/history/<int:shard>.json")
 def history(shard):
     if not 0 <= shard < export.SHARDS:

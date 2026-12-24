@@ -247,6 +247,24 @@
   .tablebar .grow { flex: 1; }
   footer { color: var(--dim); font-size: 12px; margin: 22px 2px 8px; max-width: 900px; }
 
+  /* ---------- my gold ---------- */
+  .summary.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .summary .d { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .chart { width: 100%; height: 210px; display: block; }
+  .chart text { fill: var(--dim); font-size: 11px; }
+  .chart .bar { fill: var(--accent); opacity: .85; }
+  .chart .bar:hover { opacity: 1; }
+  .chart .earn { fill: var(--good, #4ade80); opacity: .8; }
+  .chart .spend { fill: var(--bad, #f87171); opacity: .8; }
+  .chart .grid { stroke: var(--line); }
+  .mg-empty { padding: 28px 24px; color: var(--muted); max-width: 720px; }
+  .mg-empty b { color: var(--text); }
+  .mg-empty ol { padding-left: 20px; }
+  .mg-empty li { margin: 6px 0; }
+  .pos { color: var(--good, #4ade80); } .neg { color: var(--bad, #f87171); }
+  #mgitems td:first-child, #mgrecent td:first-child { white-space: normal; min-width: 170px; }
+  @media (max-width: 860px) { .summary.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
   /* ---------- lock ---------- */
   #lock { display: none; position: fixed; inset: 0; z-index: 20; place-items: center; padding: 16px;
           background: radial-gradient(700px 400px at 50% 0%, rgba(242, 184, 29, .12), transparent 70%), var(--bg); }
@@ -320,6 +338,7 @@
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-craft" viewBox="0 0 24 24"><path d="M9 3h6"/><path d="M10 3v6.5L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9.5V3"/><path d="M7 15h10"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.2c0-1 1-1.7 2.5-1.7s2.5.7 2.5 1.6c0 2.2-5 1.4-5 3.8 0 1 1.1 1.6 2.5 1.6s2.5-.7 2.5-1.7"/></symbol>
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></symbol>
 </svg>
 
@@ -328,6 +347,7 @@
     <div class="brand"><div class="mark">F</div><div><b>Flip Finder</b><small>WoW: Forever</small></div></div>
     <nav id="nav">
       <a href="#overview" data-page="overview"><svg class="i"><use href="#i-home"/></svg>Overview</a>
+      <a href="#mygold" data-page="mygold"><svg class="i"><use href="#i-coin"/></svg>My gold</a>
       <div class="group" data-group="flips">
         <button class="navlabel" type="button">Flipping<svg class="i chev"><use href="#i-chev"/></svg></button>
         <div class="items">
@@ -393,6 +413,14 @@
             </div></div>
           </div>
         </div>
+      </section>
+
+      <!-- my gold: Gold Forge's own data (sync-addon.bat uploads it, encrypted) -->
+      <section id="page-mygold" hidden>
+        <div class="pagehead">
+          <div><h1>My gold</h1><p id="mgsub">Your gold, earnings and flips from the Gold Forge addon.</p></div>
+        </div>
+        <div id="mgbody"></div>
       </section>
 
       <!-- one page per strategy (shared markup, filled by showPage) -->
@@ -688,6 +716,7 @@ function refresh() {
     }
     return;
   }
+  if (page === "mygold") { loadMyGold(false); return; }
   if (page === "overview") renderOverview();
   else if (kind === "craft") { rows = compute("craft", { ...readFilters(), profession: craftProf }); renderPage(); }
   else { rows = compute(kind, readFilters()); all[kind] = rows; $("n-" + kind).textContent = rows.length || ""; renderPage(); }
@@ -1179,6 +1208,125 @@ $("suggest").addEventListener("mousedown", (e) => {
 });
 document.addEventListener("click", (e) => { if (!e.target.closest(".searchwrap")) $("suggest").hidden = true; });
 
+// ---------- my gold: Gold Forge's data ----------
+// data/addon.json: uploaded by sync-addon.bat (encrypted like everything else), or read live by the local app.
+let AD = null, adAt = 0;   // null = not loaded yet, false = no data
+async function loadMyGold(force) {
+  if (!force && AD !== null && Date.now() - adAt < 5 * 60000) return renderMyGold();
+  if (AD === null) renderMyGold();
+  try {
+    const r = await fetch("data/addon.json", { cache: "no-store" });
+    const raw = r.ok ? await r.json() : null;
+    if (!raw) AD = false;
+    else if (!raw.enc) AD = raw;   // the local app sends it as it is
+    else {
+      // decrypt here rather than with unlock(): a file made with another password mustn't log you out of the site
+      if (!KEY) KEY = await storedKey(raw.salt);
+      if (!KEY) { AD = null; return; }   // not unlocked yet: tried again once the password is in
+      try {
+        const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(raw.iv) }, KEY, unb64(raw.ct));
+        AD = JSON.parse(new TextDecoder().decode(plain));
+      } catch (e) { AD = "wrong"; }
+    }
+  } catch (e) {
+    AD = false;
+  }
+  adAt = Date.now();
+  if (page === "mygold") renderMyGold();
+}
+const mgMoney = (c) => (c < 0 ? `<span class="neg">−${money(-c)}</span>` : c > 0 ? `<span class="pos">+${money(c)}</span>` : money(0));
+function goldChart(days) {
+  const pts = days.filter((d) => d[1] != null);
+  if (pts.length < 2) return `<p class="sub" style="padding:8px 0">The chart fills in day by day: Gold Forge records your gold every time you play.</p>`;
+  const W = 900, H = 210, L = 64, B = 22, T = 10, max = Math.max(...pts.map((d) => d[1])) || 1;
+  const first = days.findIndex((d) => d[1] != null), n = days.length - first, bw = (W - L) / n;
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  let out = "";
+  for (let i = 0; i <= 3; i++) {
+    const v = max * i / 3;
+    out += `<line class="grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v / 10000).toLocaleString("en")}g</text>`;
+  }
+  days.slice(first).forEach((d, i) => {
+    if (d[1] == null) return;
+    const x = L + i * bw + bw * 0.15, h = H - B - y(d[1]);
+    out += `<rect class="bar" x="${x}" y="${y(d[1])}" width="${Math.max(1, bw * 0.7)}" height="${Math.max(1, h)}"><title>${esc(d[0])}: ${Math.round(d[1] / 10000).toLocaleString("en")}g</title></rect>`;
+  });
+  out += `<text x="${L}" y="${H - 6}">${esc(days[first][0])}</text><text x="${W}" y="${H - 6}" text-anchor="end">today</text>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${out}</svg>`;
+}
+function earnChart(days) {
+  const last = days.slice(-30), max = Math.max(1, ...last.map((d) => Math.max(d[1], d[2])));
+  const W = 900, H = 160, L = 64, B = 22, T = 8, bw = (W - L) / last.length, y = (v) => T + (H - T - B) * (1 - v / max);
+  let out = `<line class="grid" x1="${L}" x2="${W}" y1="${y(0)}" y2="${y(0)}"/><text x="${L - 6}" y="${y(max) + 4}" text-anchor="end">${Math.round(max / 10000).toLocaleString("en")}g</text>`;
+  last.forEach((d, i) => {
+    const x = L + i * bw;
+    if (d[1]) out += `<rect class="earn" x="${x + bw * .1}" y="${y(d[1])}" width="${bw * .38}" height="${H - B - y(d[1])}"><title>${esc(d[0])}: earned ${Math.round(d[1] / 10000)}g</title></rect>`;
+    if (d[2]) out += `<rect class="spend" x="${x + bw * .52}" y="${y(d[2])}" width="${bw * .38}" height="${H - B - y(d[2])}"><title>${esc(d[0])}: spent ${Math.round(d[2] / 10000)}g</title></rect>`;
+  });
+  out += `<text x="${L}" y="${H - 6}">${esc(last[0][0])}</text><text x="${W}" y="${H - 6}" text-anchor="end">today</text>`;
+  return `<svg class="chart" style="height:160px" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${out}</svg>`;
+}
+function renderMyGold() {
+  const body = $("mgbody");
+  if (AD === null) { body.innerHTML = `<div class="card mg-empty">Loading your Gold Forge data…</div>`; return; }
+  if (AD === "wrong" || !AD) {
+    $("mgsub").textContent = "Your gold, earnings and flips from the Gold Forge addon.";
+    body.innerHTML = `<div class="card mg-empty">${AD === "wrong"
+      ? "<b>Your Gold Forge data was saved with a different password.</b> Delete the .site-password file in the Flip Finder folder, then run sync-addon.bat again: it asks for the password again."
+      : `<b>No Gold Forge data yet.</b><ol><li>Play with Gold Forge on, then type <b>/reload</b> or log out (that's when the game saves Gold Forge's data).</li>
+         <li>Double-click <b>sync-addon.bat</b> in the Flip Finder folder. The first time it asks for this website's password.</li>
+         <li>Wait a few minutes and reload this page.</li></ol>
+         On the local app (start.bat) this page reads Gold Forge's data straight from the game, no sync needed.`}</div>`;
+    return;
+  }
+  const a = AD, t7 = a.totals["7"], t30 = a.totals["30"], tall = a.totals.all;
+  $("mgsub").innerHTML = `From Gold Forge · ${a.characters.length} character${a.characters.length === 1 ? "" : "s"} · saved in game ${ago(a.saved_at || a.generated)}` +
+    (D && D.encrypted ? ` · synced ${ago(a.generated)}` : "");
+  const names = {};
+  const nameOf = (id, fallback) => (names[id] && names[id].name) || fallback || `Item ${id}`;
+  const cards = [
+    ["Gold, all characters", money(a.gold), a.characters.map((c) => esc(c.name.split("-")[0])).join(" · ")],
+    ["This week", a.week_change == null ? "-" : mgMoney(a.week_change), a.week_change == null ? "needs a week of history" : "change in your gold"],
+    ["Profit, 7 days", mgMoney(t7.profit), `${money(t7.earned)} earned · ${money(t7.spent)} spent · ${t7.sales} sales`],
+    ["Profit, 30 days", mgMoney(t30.profit), `${money(t30.earned)} earned · ${money(t30.spent)} spent · ${t30.sales} sales`],
+  ];
+  const itemRows = a.items.map((e) => `<tr><td class="l">${esc(e.name)}</td><td>${e.bought}</td><td>${e.sold}${e.expired ? ` <span class="neg" title="auctions that expired">(${e.expired} exp.)</span>` : ""}</td>` +
+    `<td>${money(e.avg)}</td><td>${money(e.cost)}</td><td>${e.earned ? money(e.earned) : "-"}</td><td>${e.sold ? mgMoney(e.profit) : '<span style="color:var(--dim)">not sold yet</span>'}</td>` +
+    `<td>${e.roi == null ? "-" : Math.round(e.roi * 100) + "%"}</td></tr>`).join("");
+  const recent = a.recent.map((r) => `<tr><td class="l">${esc(r.name || "?")}${r.qty > 1 ? " x" + r.qty : ""}</td><td class="l"><span class="tag ${r.kind === "sale" ? "vendor" : "reset"}">${r.kind === "sale" ? "Sold" : "Bought"}</span></td>` +
+    `<td>${mgMoney(r.amount)}</td><td style="color:var(--muted)">${r.t ? ago(r.t) : ""}</td></tr>`).join("");
+  const chars = a.characters.map((c) => `<span>${esc(c.name)}</span><span>${money(c.gold)}</span>` +
+    (c.bags || c.bank ? `<span style="padding-left:12px">bags${c.bankAt ? " · bank" : ""}</span><span>${money(c.bags + c.bank)}</span>` : "")).join("");
+  const top = () => a.top.map(([id, v]) => {
+    const it = names[id];
+    const r = { name: nameOf(id), icon: it && it.icon };
+    return `<tr><td class="l"><div class="item">${itemIcon(r, esc((it && it.quality) || "common"))}<div class="nm">${esc(r.name)}</div></div></td><td>${money(v)}</td></tr>`;
+  }).join("");
+  body.innerHTML = `
+    <div class="summary four">${cards.map(([k, v, d]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("")}</div>
+    <div class="card" style="margin-bottom:20px"><div class="hd"><h2>Gold over time</h2><p class="sub">All your characters together, the last 90 days.</p></div><div class="bd">${goldChart(a.gold_days)}</div></div>
+    <div class="grid">
+      <div class="stack">
+        <div class="card"><div class="hd"><h2>Earned and spent</h2><p class="sub">Per day, last 30 days: <span class="pos">auction sales</span> and <span class="neg">purchases made with Gold Forge</span>. All time: ${mgMoney(tall.profit)} from ${tall.sales} sales.</p></div><div class="bd">${earnChart(a.earn_days)}</div></div>
+        <div class="card"><div class="hd"><h2>Profit per item</h2><p class="sub">Everything you bought with Gold Forge: what it cost, what the sold ones brought (sales matched by name).</p></div>
+          <div class="tablewrap" style="margin-top:8px"><table id="mgitems"><thead><tr><th class="l">Item</th><th>Bought</th><th>Sold</th><th>Avg cost</th><th>Spent</th><th>Earned</th><th>Profit</th><th>ROI</th></tr></thead>
+          <tbody>${itemRows || '<tr><td class="empty" colspan="8">No purchases recorded yet.</td></tr>'}</tbody></table></div></div>
+        <div class="card"><div class="hd"><h2>Recent purchases and sales</h2></div>
+          <div class="tablewrap" style="margin-top:8px"><table id="mgrecent"><tbody>${recent || '<tr><td class="empty">Nothing yet.</td></tr>'}</tbody></table></div></div>
+      </div>
+      <div class="stack">
+        <div class="card"><div class="hd"><h2>Characters</h2></div><div class="bd"><div class="kv">${chars}</div></div></div>
+        <div class="card"><div class="hd"><h2>Most valuable in bags and bank</h2><p class="sub">At TSM prices, when you last opened them.</p></div>
+          <div class="tablewrap" style="margin-top:8px"><table id="mgtop"><tbody>${top() || '<tr><td class="empty">Open your bags and bank with Gold Forge on.</td></tr>'}</tbody></table></div></div>
+      </div>
+    </div>`;
+  // item names and icons from the site's item list (loads once)
+  loadIndex().then((idx) => {
+    for (const it of idx || []) names[it.id] = it;
+    if (page === "mygold" && AD === a) { const tb = $("mgtop") && $("mgtop").querySelector("tbody"); if (tb && a.top.length) tb.innerHTML = top(); }
+  });
+}
+
 // ---------- navigation ----------
 function showPage(p) {
   if (/^item\/\d+\/\d+/.test(p)) {
@@ -1188,6 +1336,16 @@ function showPage(p) {
     return;
   }
   if (page === "item") { document.body.classList.remove("itemmode", "drawer"); IV = null; document.title = "Forever Flip Finder"; }
+  $("page-mygold").hidden = p !== "mygold";
+  if (p === "mygold") {
+    page = "mygold";
+    markNav();
+    $("page-overview").hidden = true; $("page-flips").hidden = true;
+    $("search").placeholder = "Search any item…";
+    document.body.classList.remove("menu");
+    loadMyGold(true);
+    return;
+  }
   // #craft/<profession> = the crafting page for one profession
   const m = /^craft\/(.+)$/.exec(p);
   if (m) { craftProf = decodeURIComponent(m[1]); p = "craft"; } else if (p === "craft") craftProf = "";

@@ -10,6 +10,7 @@ The data files are encrypted with the SITE_PASSWORD environment variable when it
 import argparse
 import logging
 import os
+import shutil
 import time
 
 import collector
@@ -60,6 +61,12 @@ def main():
     # the page is published even after a failed fetch, so the error shows on it
     summary = export.write_site(db, cfg, args.out, config.HERE / "static", extra,
                       password=password or None, site_id=os.environ.get("GITHUB_REPOSITORY", "local"))
+
+    # Gold Forge's data for the My gold page: uploaded already encrypted by sync-addon.bat on the player's PC
+    import addon_data
+    if os.path.exists(addon_data.PUBLISHED):
+        shutil.copy(addon_data.PUBLISHED, os.path.join(args.out, "data", "addon.json"))
+        summary["Gold Forge data"] = 1
 
     print("::notice::Published: " + ", ".join(f"{v} {k}" for k, v in summary.items()))
     if collector.INDEX_NOTE:

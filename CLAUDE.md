@@ -41,6 +41,8 @@ There are no tests. To check a change, run demo mode, which needs no API keys an
 | `demo.py` | Fake houses, items and snapshots for demo mode |
 | `static/flips.js` | The flip strategies (`reset`, `arbitrage`, `vendor`) and crafting profits (`craft`) |
 | `static/index.html` | The whole UI: one file, plain JS, no framework, no build step |
+| `addon_data.py` | Reads Gold Forge's SavedVariables (GoldForge.lua) and builds the My gold page's data |
+| `tools/sync_addon.py`, `sync-addon.bat` | Encrypts that data with the site password (kept in `.site-password`, gitignored) into `published/addon.json` and pushes it; `cloud.py` copies it to `site/data/addon.json`. `app.py` serves it live at `/data/addon.json` |
 
 ## Things that aren't obvious from the code
 - **Units.** All prices in the database, JSON and `flips.js` are integer copper per unit (1 g = 10 000 c). The page's filter boxes are in gold and whole percentages; `toCalc()` in `index.html` converts them to copper and fractions before calling `flips.js`.

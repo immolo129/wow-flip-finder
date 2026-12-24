@@ -82,6 +82,18 @@ For real data:
 | Below vendor price | Listings cheaper than what a vendor pays | None, if it's still there |
 | Crafting profits | Recipes whose result sells for more than its reagents cost | You need the profession and the recipe; prices can move while you craft |
 
+**My gold** shows your own data from the Gold Forge addon: the gold of all your characters over the last 90
+days, profit for the last 7 and 30 days, earned and spent per day, profit per item you bought with Gold
+Forge, recent purchases and sales, your characters and the most valuable things in your bags and bank.
+
+- **On the GitHub site:** after playing (the game saves Gold Forge's data when you log out or `/reload`),
+  double-click **`sync-addon.bat`**. The first time it asks for your website password (the one you unlock the
+  site with); it checks it against your site and keeps it in the `.site-password` file on this PC only. It then
+  encrypts your Gold Forge data with that password, like everything else on the site, and uploads it. The page
+  shows it a few minutes later. Nothing is uploaded unencrypted.
+- **On the local app** (`start.bat`): the page reads Gold Forge's data straight from the game, no sync needed.
+- If you ever change the website password, delete `.site-password` and run `sync-addon.bat` again.
+
 **Crafting profits** uses Blizzard's recipe list for WoW: Forever (fetched weekly). Each reagent is
 priced at its cheapest source: the Horde or Blackwater market value, or a vendor for common vendor
 reagents like vials, thread and flux. The crafted item is priced at its market value after the AH cut.

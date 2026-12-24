@@ -1,4 +1,5 @@
 .env
+.site-password
 .venv/
 *.db
 *.db-*
